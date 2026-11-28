@@ -274,4 +274,102 @@ void main() {
     expect((await priya.reopen())!.items.single.title, 'WIRE-SECRET-42');
     expect(toBase64(ravi.identity.publicKey), isNotEmpty);
   });
+
+  test('two paired phones exchange attachments in both directions', () async {
+    final ravi = phone('Ravi');
+    final priya = phone('Priya');
+    final mine = await ravi.createVault();
+    await mine.addMember(
+      id: priya.memberId,
+      name: 'Priya',
+      publicKey: priya.identity.publicKey,
+      role: Role.editor,
+    );
+    await syncOverWifi(
+      ravi,
+      priya,
+      bTrusts: (id) => id == ravi.memberId ? ravi.identity.publicKey : null,
+    );
+    final hers = (await priya.reopen())!;
+
+    final raviBytes = Uint8List.fromList(List.generate(64000, (i) => i % 251));
+    final priyaBytes = Uint8List.fromList(
+      List.generate(48000, (i) => (i * 7) % 251),
+    );
+    final raviDoc = await mine.addAttachment(
+      bytes: raviBytes,
+      name: 'deed.pdf',
+      mime: 'application/pdf',
+    );
+    final priyaDoc = await hers.addAttachment(
+      bytes: priyaBytes,
+      name: 'policy.jpg',
+      mime: 'image/jpeg',
+    );
+    await mine.save(
+      mine.draft('property').copyWith(title: 'Flat', attachments: [raviDoc]),
+    );
+    await hers.save(
+      hers
+          .draft('health_insurance')
+          .copyWith(title: 'Health', attachments: [priyaDoc]),
+    );
+
+    final (toRavi, toPriya) = await syncOverWifi(ravi, priya);
+    expect(toRavi.filesReceived, 1);
+    expect(toPriya.filesReceived, 1);
+    expect(await mine.readAttachment(priyaDoc), priyaBytes);
+    expect(await hers.readAttachment(raviDoc), raviBytes);
+  });
+
+  test(
+    'a stalled peer triggers a channel timeout instead of hanging',
+    () async {
+      final ravi = phone('Ravi');
+      final priya = phone('Priya');
+      final mine = await ravi.createVault();
+      await mine.addMember(
+        id: priya.memberId,
+        name: 'Priya',
+        publicKey: priya.identity.publicKey,
+        role: Role.editor,
+      );
+      final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final serverChannelFuture = listener.first.then(
+        (s) => SecureChannel.accept(
+          socket: s,
+          crypto: crypto,
+          identity: ravi.identity,
+          memberId: ravi.memberId,
+          trustedKey: (id) => rosterKey(ravi, id),
+          frameTimeout: const Duration(milliseconds: 150),
+        ),
+      );
+      final clientSocket = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        listener.port,
+      );
+      final clientChannel = await SecureChannel.initiate(
+        socket: clientSocket,
+        crypto: crypto,
+        identity: priya.identity,
+        memberId: priya.memberId,
+        trustedKey: (id) =>
+            id == ravi.memberId ? ravi.identity.publicKey : null,
+        frameTimeout: const Duration(milliseconds: 150),
+      );
+      final serverChannel = await serverChannelFuture;
+      try {
+        // Neither side sends a post-handshake frame; receive must time out.
+        await expectLater(
+          clientChannel.receive(),
+          throwsA(isA<ChannelException>()),
+        );
+      } finally {
+        await clientChannel.close();
+        await serverChannel.close();
+        await listener.close();
+      }
+    },
+  );
 }

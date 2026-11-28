@@ -111,11 +111,14 @@ class AppController extends ChangeNotifier {
   String? pendingRecoveryKey;
 
   int _awayTasks = 0;
+  DateTime? _awayGraceUntil;
 
   /// True while Twofold has sent the user to another screen on purpose
   /// (camera, photo picker, file picker, share or print sheet), so leaving
   /// the app doesn't trigger auto-lock.
-  bool get awayOnPurpose => _awayTasks > 0;
+  bool get awayOnPurpose =>
+      _awayTasks > 0 ||
+      (_awayGraceUntil != null && DateTime.now().isBefore(_awayGraceUntil!));
 
   /// Runs [task], which opens another app's screen, without auto-locking.
   Future<T> whileAway<T>(Future<T> Function() task) async {
@@ -123,8 +126,9 @@ class AppController extends ChangeNotifier {
     try {
       return await task();
     } finally {
-      // Let the app become visible again before auto-lock is re-armed.
-      Future<void>.delayed(const Duration(seconds: 1), () => _awayTasks--);
+      if (_awayTasks > 0) _awayTasks--;
+      // Brief grace period while the OS returns focus to Twofold.
+      _awayGraceUntil = DateTime.now().add(const Duration(seconds: 2));
     }
   }
 
@@ -479,6 +483,42 @@ class AppController extends ChangeNotifier {
     _syncTimer = Timer(const Duration(seconds: 3), syncNow);
   }
 
+  Future<List<String>> myLocalAddresses() async =>
+      enableLan ? await localAddresses() : const [];
+
+  Future<void> syncWithAddress(String host, int port) async {
+    if (_lan == null || syncing) return;
+    syncing = true;
+    lastSyncError = null;
+    notifyListeners();
+    try {
+      await _lan!.syncWith(host.trim(), port);
+      lastSyncAt = DateTime.now();
+    } on Object catch (e) {
+      lastSyncError = '$e';
+      rethrow;
+    } finally {
+      syncing = false;
+      notifyListeners();
+    }
+  }
+
+  /// Called when the app returns to the foreground without auto-locking.
+  /// Restarts Wi-Fi sync sockets/mDNS that iOS or Android may have suspended
+  /// while backgrounded, then triggers a sync if the vault is open.
+  Future<void> onAppResumed() async {
+    if (_identity == null) return;
+    if (enableLan) {
+      final previous = _lan;
+      _lan = null;
+      if (previous != null) await previous.stop();
+      await _startLan();
+    }
+    if (stage == AppStage.open) {
+      await syncNow();
+    }
+  }
+
   Future<void> _startLan() async {
     if (!enableLan || _lan != null || _identity == null) return;
     _lan = LanSync(
@@ -488,6 +528,7 @@ class AppController extends ChangeNotifier {
       memberId: identityRecord!.memberId,
       vault: () => vault,
       onSynced: _onSynced,
+      onNearbyChanged: notifyListeners,
       onError: (e) {
         lastSyncError = '$e';
         notifyListeners();
