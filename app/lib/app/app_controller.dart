@@ -229,10 +229,18 @@ class AppController extends ChangeNotifier {
     await _afterUnlock();
   }
 
-  /// Returns false if the user cancelled the fingerprint prompt.
-  Future<bool> unlockWithBiometrics() async {
-    final secret = await biometrics.read();
-    if (secret == null) return false;
+  /// Attempts biometric unlock and explains whether it succeeded, was
+  /// cancelled, or had its hardware key invalidated.
+  Future<BiometricOutcome> unlockWithBiometrics() async {
+    final result = await biometrics.readResult();
+    if (result.outcome == BiometricOutcome.invalidated) {
+      await setBiometrics(false);
+      return BiometricOutcome.invalidated;
+    }
+    final secret = result.secret;
+    if (result.outcome != BiometricOutcome.unlocked || secret == null) {
+      return result.outcome;
+    }
     try {
       _identity = crypto.identities.fromSecretKey(
         identityRecord!.locked,
@@ -240,10 +248,10 @@ class AppController extends ChangeNotifier {
       );
     } on TwofoldCryptoException {
       await setBiometrics(false);
-      return false;
+      return BiometricOutcome.invalidated;
     }
     await _afterUnlock();
-    return true;
+    return BiometricOutcome.unlocked;
   }
 
   Future<void> _afterUnlock() async {
@@ -507,6 +515,7 @@ class AppController extends ChangeNotifier {
   /// Restarts Wi-Fi sync sockets/mDNS that iOS or Android may have suspended
   /// while backgrounded, then triggers a sync if the vault is open.
   Future<void> onAppResumed() async {
+    unawaited(clipboard.clearIfExpired());
     if (_identity == null) return;
     if (enableLan) {
       final previous = _lan;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/biometric_unlock.dart';
 import 'app_scope.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
@@ -33,7 +34,20 @@ class _UnlockScreenState extends State<UnlockScreen> {
     final app = AppScope.read(context);
     if (!app.settings.biometrics) return;
     try {
-      await app.unlockWithBiometrics();
+      final outcome = await app.unlockWithBiometrics();
+      if (!mounted) return;
+      if (outcome == BiometricOutcome.invalidated) {
+        showMessage(
+          context,
+          'Biometrics changed on this phone. Unlock with your master password, '
+          'then turn biometrics back on in Settings.',
+        );
+      } else if (outcome == BiometricOutcome.unavailable) {
+        showMessage(
+          context,
+          'Biometric unlock is unavailable right now. Use your master password.',
+        );
+      }
     } on Object catch (e) {
       if (mounted) showError(context, e);
     }

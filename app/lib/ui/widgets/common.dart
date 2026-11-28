@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../backup/drive_backup.dart';
 import '../../core/crypto/errors.dart';
+import '../../sync/secure_channel.dart';
 
 /// A password field with a show/hide toggle.
 class PasswordField extends StatefulWidget {
@@ -133,6 +135,8 @@ class SectionHeader extends StatelessWidget {
 /// Converts a thrown error into a user-readable message.
 String formatError(Object error) => switch (error) {
   TwofoldCryptoException(:final message) => message,
+  DriveBackupException(:final message) => message,
+  ChannelException(:final message) => message,
   StateError(:final message) => message,
   _ => '$error',
 };
