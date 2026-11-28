@@ -41,6 +41,7 @@ class Vault {
     required Map<int, SecureKey> keys,
     required Roster roster,
     required Map<String, VaultItem> items,
+    this.corruptedRecordCount = 0,
     DateTime Function()? clock,
   }) : _keyring = keyring, // ignore: prefer_initializing_formals
        _keys = keys, // ignore: prefer_initializing_formals
@@ -53,6 +54,9 @@ class Vault {
   final Identity identity;
   final String memberId;
   final DateTime Function() _clock;
+
+  /// Number of unreadable/damaged item files skipped when opening this vault.
+  final int corruptedRecordCount;
 
   Keyring _keyring;
   final Map<int, SecureKey> _keys;
@@ -165,15 +169,21 @@ class Vault {
 
     Roster? roster;
     final items = <String, VaultItem>{};
-    for (final record in await store.readItems()) {
+    var corrupted = 0;
+    final records = await store.readItems(onCorrupt: (_, _) => corrupted++);
+    for (final record in records) {
       final key = keys[record.keyVersion];
       if (key == null || record.vaultId != keyring.vaultId) continue;
-      final json = crypto.items.decrypt(record, key);
-      if (record.itemId == rosterId) {
-        roster = Roster.fromJson(json);
-      } else {
-        final item = VaultItem.fromJson(json);
-        items[item.id] = item;
+      try {
+        final json = crypto.items.decrypt(record, key);
+        if (record.itemId == rosterId) {
+          roster = Roster.fromJson(json);
+        } else {
+          final item = VaultItem.fromJson(json);
+          items[item.id] = item;
+        }
+      } on Object {
+        corrupted++;
       }
     }
     if (roster == null) return null;
@@ -186,6 +196,7 @@ class Vault {
       keys: keys,
       roster: roster,
       items: items,
+      corruptedRecordCount: corrupted,
       clock: clock,
     );
   }
@@ -474,10 +485,46 @@ class Vault {
     });
     _keys[newVersion] = newKey;
     await store.writeKeyring(_keyring);
-    // Re-encrypt every item under the new key. The removed phone keeps what
-    // it already had, but can't read anything written from now on.
-    for (final item in _items.values) {
-      await _writeItem(item);
+    // Re-encrypt every item under the new key and re-wrap attachment keys so
+    // members added after this rotation can still open older documents. The
+    // removed phone keeps what it already had, but can't read anything written
+    // from now on.
+    for (final item in _items.values.toList()) {
+      var updated = item;
+      if (item.attachments.isNotEmpty) {
+        var changed = false;
+        final nextAttachments = <Attachment>[];
+        for (final a in item.attachments) {
+          final oldKey = _keys[a.keyVersion];
+          if (a.keyVersion != newVersion && oldKey != null) {
+            final rewrapped = crypto.files.rewrapKey(
+              wrappedKey: fromBase64(a.wrappedKey),
+              oldVaultKey: oldKey,
+              oldKeyVersion: a.keyVersion,
+              newVaultKey: newKey,
+              newKeyVersion: newVersion,
+              vaultId: vaultId,
+              attachmentId: a.id,
+            );
+            nextAttachments.add(
+              a.copyWith(
+                keyVersion: newVersion,
+                wrappedKey: toBase64(rewrapped),
+              ),
+            );
+            changed = true;
+          } else {
+            nextAttachments.add(a);
+          }
+        }
+        if (changed) {
+          updated = item.copyWith(
+            attachments: nextAttachments,
+            vv: item.vv.bump(memberId),
+          );
+        }
+      }
+      await _writeItem(updated);
     }
   }
 

@@ -236,6 +236,82 @@ void main() {
     expect(reopened!.item(secret.id), isNull);
   });
 
+  test(
+    'a member added after key rotation can still read earlier attachments',
+    () async {
+      final ravi = phone('Ravi');
+      final guest = phone('Guest');
+      final later = phone('Later');
+      final mine = await ravi.createVault();
+      final bytes = Uint8List.fromList(List.generate(4096, (i) => i % 199));
+      final scan = await mine.addAttachment(
+        bytes: bytes,
+        name: 'deed.pdf',
+        mime: 'application/pdf',
+      );
+      await mine.save(
+        mine.draft('property').copyWith(title: 'House', attachments: [scan]),
+      );
+      await join(ravi, guest, Role.editor);
+
+      await mine.removeMember(guest.memberId);
+      expect(mine.keyVersion, 2);
+      expect(mine.items.single.attachments.single.keyVersion, 2);
+
+      // Copy encrypted attachment bytes to the newly joining member's store,
+      // matching what Wi-Fi sync transfers.
+      final joined = await join(ravi, later, Role.editor);
+      final rawFile = await ravi.store.readFile(scan.id);
+      await later.store.writeFile(scan.id, rawFile!);
+      expect(
+        await joined.readAttachment(joined.items.single.attachments.single),
+        bytes,
+      );
+    },
+  );
+
+  test('Vault.open skips a corrupted item file instead of failing', () async {
+    final ravi = phone('Ravi');
+    final vault = await ravi.createVault();
+    await vault.save(vault.draft('note').copyWith(title: 'Healthy note'));
+    final corrupt = File('${ravi.dir.path}/vault/items/broken-record.json');
+    await corrupt.writeAsString('{not valid json');
+
+    final reopened = (await ravi.reopen())!;
+    expect(reopened.items.single.title, 'Healthy note');
+    expect(reopened.corruptedRecordCount, 1);
+  });
+
+  test('searchText excludes secret template and custom fields', () async {
+    final vault = await phone('Ravi').createVault();
+    final item = await vault.save(
+      vault
+          .draft('login')
+          .copyWith(
+            title: 'Netbanking',
+            fields: {
+              'username': 'ravi@example.net',
+              'password': 'SuperSecretPassword99',
+              'pin': '482910',
+            },
+            custom: const [
+              CustomField(label: 'Branch', value: 'Vizag'),
+              CustomField(
+                label: 'Recovery code',
+                value: 'HiddenCustomToken',
+                secret: true,
+              ),
+            ],
+          ),
+    );
+    expect(item.searchText, contains('netbanking'));
+    expect(item.searchText, contains('ravi@example.net'));
+    expect(item.searchText, contains('vizag'));
+    expect(item.searchText, isNot(contains('supersecretpassword99')));
+    expect(item.searchText, isNot(contains('482910')));
+    expect(item.searchText, isNot(contains('hiddencustomtoken')));
+  });
+
   test('owners cannot leave the vault without an owner', () async {
     final ravi = phone('Ravi');
     final vault = await ravi.createVault();

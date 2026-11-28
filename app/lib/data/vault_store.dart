@@ -90,13 +90,20 @@ class VaultStore {
   Future<void> writeKeyring(Keyring keyring) =>
       _writeJson(_keyring, keyring.toJson());
 
-  Future<List<EncryptedItem>> readItems() async {
+  Future<List<EncryptedItem>> readItems({
+    void Function(String path, Object error)? onCorrupt,
+  }) async {
     if (!await _items.exists()) return [];
     final out = <EncryptedItem>[];
     await for (final entity in _items.list()) {
       if (entity is File && entity.path.endsWith('.json')) {
-        final json = await _readJson(entity);
-        if (json != null) out.add(EncryptedItem.fromJson(json));
+        try {
+          final json = await _readJson(entity);
+          if (json != null) out.add(EncryptedItem.fromJson(json));
+        } on Object catch (e) {
+          if (onCorrupt == null) rethrow;
+          onCorrupt(entity.path, e);
+        }
       }
     }
     return out;

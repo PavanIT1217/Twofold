@@ -60,8 +60,8 @@ class PasswordKdf {
     salt: _sodium.randombytes.buf(_sodium.crypto.pwhash.saltBytes),
   );
 
-  /// Derives the password key. This is deliberately slow; call it off the
-  /// UI thread (for example through `Sodium.runIsolated`).
+  /// Derives the password key synchronously. This is deliberately slow; prefer
+  /// [deriveAsync] in UI flows so the main isolate stays responsive.
   SecureKey derive(String password, KdfParams params) {
     if (password.isEmpty) {
       throw const TwofoldCryptoException('Password must not be empty.');
@@ -72,6 +72,45 @@ class PasswordKdf {
       salt: params.salt,
       opsLimit: params.opsLimit,
       memLimit: params.memLimit,
+      alg: CryptoPwhashAlgorithm.argon2id13,
+    );
+  }
+
+  /// Derives the password key on a background isolate so Argon2id never
+  /// freezes the UI thread.
+  Future<SecureKey> deriveAsync(String password, KdfParams params) async {
+    if (password.isEmpty) {
+      throw const TwofoldCryptoException('Password must not be empty.');
+    }
+    final outLen = _sodium.crypto.aeadXChaCha20Poly1305IETF.keyBytes;
+    final salt = Uint8List.fromList(params.salt);
+    final opsLimit = params.opsLimit;
+    final memLimit = params.memLimit;
+    return _sodium.runIsolated(
+      (_, _) => _deriveInIsolate(
+        password: password,
+        salt: salt,
+        opsLimit: opsLimit,
+        memLimit: memLimit,
+        outLen: outLen,
+      ),
+    );
+  }
+
+  static Future<SecureKey> _deriveInIsolate({
+    required String password,
+    required Uint8List salt,
+    required int opsLimit,
+    required int memLimit,
+    required int outLen,
+  }) async {
+    final sodium = await SodiumSumoInit.init();
+    return sodium.crypto.pwhash.callStr(
+      outLen: outLen,
+      password: password,
+      salt: salt,
+      opsLimit: opsLimit,
+      memLimit: memLimit,
       alg: CryptoPwhashAlgorithm.argon2id13,
     );
   }

@@ -72,6 +72,15 @@ class Attachment {
   bool get isImage => mime.startsWith('image/');
   bool get isPdf => mime == 'application/pdf';
 
+  Attachment copyWith({int? keyVersion, String? wrappedKey}) => Attachment(
+    id: id,
+    name: name,
+    mime: mime,
+    size: size,
+    keyVersion: keyVersion ?? this.keyVersion,
+    wrappedKey: wrappedKey ?? this.wrappedKey,
+  );
+
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
@@ -213,15 +222,22 @@ class VaultItem {
     'vv': vv.toJson(),
   };
 
-  /// Everything a search should match.
-  String get searchText => [
-    title,
-    template.label,
-    ...fields.values,
-    for (final c in custom) ...[c.label, if (!c.secret) c.value],
-    notes,
-    whatToDo,
-  ].join(' ').toLowerCase();
+  /// Everything a search should match (excluding secret fields).
+  String get searchText {
+    final secretKeys = {
+      for (final f in template.fields)
+        if (f.kind == FieldKind.secret) f.key,
+    };
+    return [
+      title,
+      template.label,
+      for (final e in fields.entries)
+        if (!secretKeys.contains(e.key)) e.value,
+      for (final c in custom) ...[c.label, if (!c.secret) c.value],
+      notes,
+      whatToDo,
+    ].join(' ').toLowerCase();
+  }
 
   static DateTime? _date(Object? ms) =>
       ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms as int);

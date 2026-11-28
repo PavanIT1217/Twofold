@@ -86,6 +86,31 @@ class Identities {
     return (identity: identity, locked: locked);
   }
 
+  /// Async version of [create] that runs Argon2id on a background isolate.
+  Future<({Identity identity, LockedIdentity locked})> createAsync({
+    required String password,
+    required SecureKey recoveryKey,
+    KdfParams? kdfParams,
+  }) async {
+    final keyPair = _sodium.crypto.box.keyPair();
+    final identity = Identity(
+      publicKey: keyPair.publicKey,
+      secretKey: keyPair.secretKey,
+    );
+    try {
+      final locked = await lockAsync(
+        identity,
+        password: password,
+        recoveryKey: recoveryKey,
+        kdfParams: kdfParams ?? _kdf.newParams(),
+      );
+      return (identity: identity, locked: locked);
+    } catch (_) {
+      identity.dispose();
+      rethrow;
+    }
+  }
+
   /// Locks [identity]. Also used to change the master password: pass a new
   /// password and fresh [kdfParams].
   LockedIdentity lock(
@@ -96,24 +121,46 @@ class Identities {
   }) {
     final passwordKey = _kdf.derive(password, kdfParams);
     try {
-      return LockedIdentity(
-        publicKey: identity.publicKey,
-        kdf: kdfParams,
-        byPassword: _sealed.wrapKey(
-          wrappingKey: passwordKey,
-          key: identity.secretKey,
-          context: '$_context|password',
-        ),
-        byRecoveryKey: _sealed.wrapKey(
-          wrappingKey: recoveryKey,
-          key: identity.secretKey,
-          context: '$_context|recovery',
-        ),
-      );
+      return _lockWithDerivedKey(identity, passwordKey, recoveryKey, kdfParams);
     } finally {
       passwordKey.dispose();
     }
   }
+
+  /// Async version of [lock] that runs Argon2id on a background isolate.
+  Future<LockedIdentity> lockAsync(
+    Identity identity, {
+    required String password,
+    required SecureKey recoveryKey,
+    required KdfParams kdfParams,
+  }) async {
+    final passwordKey = await _kdf.deriveAsync(password, kdfParams);
+    try {
+      return _lockWithDerivedKey(identity, passwordKey, recoveryKey, kdfParams);
+    } finally {
+      passwordKey.dispose();
+    }
+  }
+
+  LockedIdentity _lockWithDerivedKey(
+    Identity identity,
+    SecureKey passwordKey,
+    SecureKey recoveryKey,
+    KdfParams kdfParams,
+  ) => LockedIdentity(
+    publicKey: identity.publicKey,
+    kdf: kdfParams,
+    byPassword: _sealed.wrapKey(
+      wrappingKey: passwordKey,
+      key: identity.secretKey,
+      context: '$_context|password',
+    ),
+    byRecoveryKey: _sealed.wrapKey(
+      wrappingKey: recoveryKey,
+      key: identity.secretKey,
+      context: '$_context|recovery',
+    ),
+  );
 
   /// Locks [identity] with a new master password, keeping the existing
   /// recovery key.
@@ -125,6 +172,31 @@ class Identities {
   }) {
     final params = kdfParams ?? _kdf.newParams();
     final passwordKey = _kdf.derive(newPassword, params);
+    try {
+      return LockedIdentity(
+        publicKey: locked.publicKey,
+        kdf: params,
+        byPassword: _sealed.wrapKey(
+          wrappingKey: passwordKey,
+          key: identity.secretKey,
+          context: '$_context|password',
+        ),
+        byRecoveryKey: locked.byRecoveryKey,
+      );
+    } finally {
+      passwordKey.dispose();
+    }
+  }
+
+  /// Async version of [changePassword] that runs Argon2id off the UI thread.
+  Future<LockedIdentity> changePasswordAsync(
+    LockedIdentity locked,
+    Identity identity, {
+    required String newPassword,
+    KdfParams? kdfParams,
+  }) async {
+    final params = kdfParams ?? _kdf.newParams();
+    final passwordKey = await _kdf.deriveAsync(newPassword, params);
     try {
       return LockedIdentity(
         publicKey: locked.publicKey,
@@ -173,6 +245,21 @@ class Identities {
   /// Unlocks with the master password.
   Identity unlockWithPassword(LockedIdentity locked, String password) {
     final passwordKey = _kdf.derive(password, locked.kdf);
+    try {
+      return _unlock(locked, passwordKey, locked.byPassword, 'password');
+    } on TwofoldCryptoException {
+      throw const TwofoldCryptoException('Wrong master password.');
+    } finally {
+      passwordKey.dispose();
+    }
+  }
+
+  /// Async version of [unlockWithPassword] that runs Argon2id off the UI thread.
+  Future<Identity> unlockWithPasswordAsync(
+    LockedIdentity locked,
+    String password,
+  ) async {
+    final passwordKey = await _kdf.deriveAsync(password, locked.kdf);
     try {
       return _unlock(locked, passwordKey, locked.byPassword, 'password');
     } on TwofoldCryptoException {

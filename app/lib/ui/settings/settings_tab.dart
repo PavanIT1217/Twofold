@@ -224,48 +224,80 @@ class SettingsTab extends StatelessWidget {
     final current = TextEditingController();
     final next = TextEditingController();
     final form = GlobalKey<FormState>();
-    final ok = await showDialog<bool>(
+    var busy = false;
+    String? error;
+    final changed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Change master password'),
-        content: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PasswordField(controller: current, label: 'Current password'),
-              const SizedBox(height: 12),
-              PasswordField(
-                controller: next,
-                label: 'New password',
-                validator: validateNewPassword,
-              ),
-            ],
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Change master password'),
+          content: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PasswordField(controller: current, label: 'Current password'),
+                const SizedBox(height: 12),
+                PasswordField(
+                  controller: next,
+                  label: 'New password',
+                  validator: validateNewPassword,
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (!form.currentState!.validate()) return;
+                      setState(() {
+                        busy = true;
+                        error = null;
+                      });
+                      try {
+                        await app.changePassword(current.text, next.text);
+                        if (context.mounted) Navigator.pop(context, true);
+                      } on Object catch (e) {
+                        if (context.mounted) {
+                          setState(() {
+                            busy = false;
+                            error = formatError(e);
+                          });
+                        }
+                      }
+                    },
+              child: busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Change'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) Navigator.pop(context, true);
-            },
-            child: const Text('Change'),
-          ),
-        ],
       ),
     );
-    if (ok != true) return;
-    try {
-      await app.changePassword(current.text, next.text);
-      if (context.mounted) showMessage(context, 'Master password changed.');
-    } on Object catch (e) {
-      if (context.mounted) showError(context, e);
-    } finally {
-      current.dispose();
-      next.dispose();
+    current.dispose();
+    next.dispose();
+    if (changed == true && context.mounted) {
+      showMessage(context, 'Master password changed.');
     }
   }
 
