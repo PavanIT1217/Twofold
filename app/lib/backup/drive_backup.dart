@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -16,15 +17,27 @@ class DriveBackupException implements Exception {
   String toString() => message;
 }
 
+typedef AuthHeadersProvider = Future<Map<String, String>> Function({
+  required bool interactive,
+});
+
 /// Saves the encrypted backup in the hidden app-data folder of the user's
 /// own Google Drive. Only Twofold can see that folder, and Twofold asks for
 /// access to nothing else in the Drive.
 class DriveBackup {
-  DriveBackup({http.Client? client}) : _client = client ?? http.Client();
+  DriveBackup({
+    http.Client? client,
+    this.authHeadersProvider,
+    this.chunkSize = defaultChunkSize,
+    this.requestTimeout = const Duration(seconds: 60),
+  }) : _client = client ?? http.Client();
 
   static const _scopes = ['https://www.googleapis.com/auth/drive.appdata'];
   static const _api = 'https://www.googleapis.com/drive/v3/files';
   static const _upload = 'https://www.googleapis.com/upload/drive/v3/files';
+
+  /// Google Drive resumable upload chunks must be multiples of 256 KiB.
+  static const defaultChunkSize = 4 * 1024 * 1024;
 
   /// The Google OAuth "web" client id, passed at build time with
   /// `--dart-define=GOOGLE_SERVER_CLIENT_ID=...`. Android needs it to issue
@@ -34,18 +47,43 @@ class DriveBackup {
   );
 
   final http.Client _client;
+  final AuthHeadersProvider? authHeadersProvider;
+  final int chunkSize;
+  final Duration requestTimeout;
   bool _initialized = false;
 
+  Future<void> _ensureInitialized() async {
+    if (_initialized) return;
+    await GoogleSignIn.instance.initialize(
+      serverClientId: _serverClientId.isEmpty ? null : _serverClientId,
+    );
+    _initialized = true;
+  }
+
   Future<Map<String, String>> _headers({required bool interactive}) async {
+    if (authHeadersProvider != null) {
+      return authHeadersProvider!(interactive: interactive);
+    }
     try {
-      if (!_initialized) {
-        await GoogleSignIn.instance.initialize(
-          serverClientId: _serverClientId.isEmpty ? null : _serverClientId,
-        );
-        _initialized = true;
+      await _ensureInitialized();
+      var headers = await GoogleSignIn.instance.authorizationClient
+          .authorizationHeaders(_scopes, promptIfNecessary: false);
+      if (headers == null) {
+        final lightweight = GoogleSignIn.instance
+            .attemptLightweightAuthentication();
+        if (lightweight != null) {
+          await lightweight;
+        }
+        headers = await GoogleSignIn.instance.authorizationClient
+            .authorizationHeaders(_scopes, promptIfNecessary: false);
       }
-      final headers = await GoogleSignIn.instance.authorizationClient
-          .authorizationHeaders(_scopes, promptIfNecessary: interactive);
+      if (headers == null && interactive) {
+        if (GoogleSignIn.instance.supportsAuthenticate()) {
+          await GoogleSignIn.instance.authenticate(scopeHint: _scopes);
+        }
+        headers = await GoogleSignIn.instance.authorizationClient
+            .authorizationHeaders(_scopes, promptIfNecessary: true);
+      }
       if (headers == null) {
         throw const DriveBackupException('Sign in to Google Drive to back up.');
       }
@@ -71,51 +109,117 @@ class DriveBackup {
         'orderBy': 'modifiedTime desc',
       },
     );
-    final response = await _client.get(uri, headers: headers);
+    final response = await _client
+        .get(uri, headers: headers)
+        .timeout(requestTimeout);
     _check(response);
     final files = (jsonDecode(response.body) as Map)['files'] as List;
     return files.isEmpty ? null : (files.first as Map)['id'] as String;
   }
 
-  /// Uploads the backup, replacing the previous one.
+  /// Uploads the backup using Google Drive's resumable upload protocol,
+  /// replacing the previous one. Supports vaults well beyond Drive's 5 MB
+  /// multipart limit.
   Future<void> upload(Uint8List bytes, {bool interactive = false}) async {
     final headers = await _headers(interactive: interactive);
     final existing = await _findFileId(headers);
-    if (existing != null) {
-      final response = await _client.patch(
-        Uri.parse('$_upload/$existing?uploadType=media'),
-        headers: {...headers, 'Content-Type': 'application/json'},
-        body: bytes,
+    final sessionUri = await _startResumableSession(
+      headers: headers,
+      existingFileId: existing,
+      totalBytes: bytes.length,
+    );
+    await _uploadChunks(sessionUri: sessionUri, headers: headers, bytes: bytes);
+  }
+
+  Future<Uri> _startResumableSession({
+    required Map<String, String> headers,
+    required String? existingFileId,
+    required int totalBytes,
+  }) async {
+    final initHeaders = {
+      ...headers,
+      'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Type': 'application/json',
+      'X-Upload-Content-Length': '$totalBytes',
+    };
+    final http.Response response;
+    if (existingFileId != null) {
+      response = await _client
+          .patch(
+            Uri.parse('$_upload/$existingFileId?uploadType=resumable'),
+            headers: initHeaders,
+            body: jsonEncode({'name': BackupBundle.fileName}),
+          )
+          .timeout(requestTimeout);
+    } else {
+      response = await _client
+          .post(
+            Uri.parse('$_upload?uploadType=resumable'),
+            headers: initHeaders,
+            body: jsonEncode({
+              'name': BackupBundle.fileName,
+              'parents': ['appDataFolder'],
+              'mimeType': 'application/json',
+            }),
+          )
+          .timeout(requestTimeout);
+    }
+    _check(response);
+    final location = response.headers['location'];
+    if (location == null || location.isEmpty) {
+      throw const DriveBackupException(
+        'Google Drive did not return an upload session URL.',
       );
+    }
+    return Uri.parse(location);
+  }
+
+  Future<void> _uploadChunks({
+    required Uri sessionUri,
+    required Map<String, String> headers,
+    required Uint8List bytes,
+  }) async {
+    final total = bytes.length;
+    if (total == 0) {
+      final response = await _client
+          .put(
+            sessionUri,
+            headers: {
+              ...headers,
+              'Content-Type': 'application/json',
+              'Content-Length': '0',
+            },
+          )
+          .timeout(requestTimeout);
       _check(response);
       return;
     }
-    const boundary = 'twofold-backup-boundary';
-    final metadata = jsonEncode({
-      'name': BackupBundle.fileName,
-      'parents': ['appDataFolder'],
-      'mimeType': 'application/json',
-    });
-    final body = BytesBuilder()
-      ..add(
-        utf8.encode(
-          '--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$metadata\r\n',
-        ),
-      )
-      ..add(
-        utf8.encode('--$boundary\r\nContent-Type: application/json\r\n\r\n'),
-      )
-      ..add(bytes)
-      ..add(utf8.encode('\r\n--$boundary--'));
-    final response = await _client.post(
-      Uri.parse('$_upload?uploadType=multipart'),
-      headers: {
-        ...headers,
-        'Content-Type': 'multipart/related; boundary=$boundary',
-      },
-      body: body.takeBytes(),
-    );
-    _check(response);
+    var offset = 0;
+    while (offset < total) {
+      final endExclusive = (offset + chunkSize > total)
+          ? total
+          : offset + chunkSize;
+      final isFinal = endExclusive == total;
+      final slice = Uint8List.sublistView(bytes, offset, endExclusive);
+      final response = await _client
+          .put(
+            sessionUri,
+            headers: {
+              ...headers,
+              'Content-Type': 'application/json',
+              'Content-Range': 'bytes $offset-${endExclusive - 1}/$total',
+            },
+            body: slice,
+          )
+          .timeout(requestTimeout);
+      if (isFinal) {
+        _check(response);
+      } else if (response.statusCode != 308 &&
+          (response.statusCode < 200 || response.statusCode >= 300)) {
+        _check(response);
+      }
+      offset = endExclusive;
+    }
   }
 
   /// Downloads the latest backup, or null if there isn't one.
@@ -123,19 +227,19 @@ class DriveBackup {
     final headers = await _headers(interactive: true);
     final id = await _findFileId(headers);
     if (id == null) return null;
-    final response = await _client.get(
-      Uri.parse('$_api/$id?alt=media'),
-      headers: headers,
-    );
+    final response = await _client
+        .get(Uri.parse('$_api/$id?alt=media'), headers: headers)
+        .timeout(requestTimeout);
     _check(response);
     return response.bodyBytes;
   }
 
   Future<void> disconnect() async {
     try {
+      await _ensureInitialized();
       await GoogleSignIn.instance.disconnect();
     } on Object {
-      // Already signed out.
+      // Already signed out or unavailable in tests.
     }
   }
 

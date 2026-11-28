@@ -238,7 +238,8 @@ class _FieldRowState extends State<_FieldRow> {
             tooltip: 'Copy',
             icon: const Icon(Icons.copy_outlined),
             onPressed: () {
-              AppScope.read(context).clipboard.copy(widget.value);
+              AppScope.read(context).clipboard
+                  .copy(widget.value, sensitive: secret);
               showMessage(
                 context,
                 secret
