@@ -655,4 +655,29 @@ void main() {
       );
     });
   });
+
+  group('password generator and strength', () {
+    test('generates strong high-entropy passwords with all character sets', () {
+      final a = crypto.passwords.generate();
+      final b = crypto.passwords.generate();
+      expect(a, hasLength(20));
+      expect(a, isNot(b));
+      expect(a, matches(RegExp(r'[a-z]')));
+      expect(a, matches(RegExp(r'[A-Z]')));
+      expect(a, matches(RegExp(r'[0-9]')));
+      expect(a, matches(RegExp(r'[^a-zA-Z0-9]')));
+      expect(evaluatePasswordStrength(a), PasswordStrength.strong);
+    });
+
+    test('evaluates weak, fair, good, and strong master passwords', () {
+      expect(evaluatePasswordStrength('short'), PasswordStrength.weak);
+      expect(evaluatePasswordStrength('aaaaaaaaaaaa'), PasswordStrength.weak);
+      expect(evaluatePasswordStrength('alllowercase'), PasswordStrength.fair);
+      expect(evaluatePasswordStrength('GoodPass1234'), PasswordStrength.good);
+      expect(
+        evaluatePasswordStrength('correct horse battery staple'),
+        PasswordStrength.strong,
+      );
+    });
+  });
 }

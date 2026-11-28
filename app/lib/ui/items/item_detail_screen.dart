@@ -136,6 +136,17 @@ class ItemDetailScreen extends StatelessWidget {
                         label: f.label,
                         value: item.fields[f.key]!,
                         kind: f.kind,
+                        onRenew: canEdit && f.kind == FieldKind.date
+                            ? () async {
+                                await app.renewItemDate(item, f.key);
+                                if (context.mounted) {
+                                  showMessage(
+                                    context,
+                                    '${f.label} moved forward by 1 year.',
+                                  );
+                                }
+                              }
+                            : null,
                       ),
                   for (final c in item.custom)
                     _FieldRow(
@@ -187,11 +198,13 @@ class _FieldRow extends StatefulWidget {
     required this.label,
     required this.value,
     required this.kind,
+    this.onRenew,
   });
 
   final String label;
   final String value;
   final FieldKind kind;
+  final Future<void> Function()? onRenew;
 
   @override
   State<_FieldRow> createState() => _FieldRowState();
@@ -200,9 +213,40 @@ class _FieldRow extends StatefulWidget {
 class _FieldRowState extends State<_FieldRow> {
   bool _revealed = false;
 
+  Uri? _actionUri() {
+    final trimmed = widget.value.trim();
+    if (trimmed.isEmpty) return null;
+    if (widget.kind == FieldKind.phone) {
+      final cleaned = trimmed.replaceAll(RegExp(r'[^0-9+#*]'), '');
+      if (cleaned.isEmpty) return null;
+      return Uri(scheme: 'tel', path: cleaned);
+    }
+    if (widget.kind == FieldKind.url) {
+      final withScheme = trimmed.contains('://') ? trimmed : 'https://$trimmed';
+      final parsed = Uri.tryParse(withScheme);
+      if (parsed == null ||
+          (parsed.scheme != 'https' && parsed.scheme != 'http') ||
+          parsed.host.isEmpty) {
+        return null;
+      }
+      return parsed;
+    }
+    return null;
+  }
+
+  bool get _canOfferRenew {
+    if (widget.onRenew == null || widget.kind != FieldKind.date) return false;
+    final date = parseFieldDate(widget.value);
+    if (date == null) return false;
+    final today = DateTime.now();
+    final start = DateTime(today.year, today.month, today.day);
+    return !date.isAfter(start.add(const Duration(days: 45)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final secret = widget.kind == FieldKind.secret;
+    final actionUri = _actionUri();
     final shown = switch (widget.kind) {
       FieldKind.secret when !_revealed => '•' * 10,
       FieldKind.date =>
@@ -211,45 +255,78 @@ class _FieldRowState extends State<_FieldRow> {
             : formatDate(parseFieldDate(widget.value)!),
       _ => widget.value,
     };
-    return ListTile(
-      title: Text(widget.label, style: Theme.of(context).textTheme.bodySmall),
-      subtitle: Text(
-        shown,
-        style: TextStyle(
-          fontSize: 16,
-          color: Theme.of(context).colorScheme.onSurface,
-          fontFamily: secret && _revealed ? 'monospace' : null,
-        ),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (secret)
-            IconButton(
-              tooltip: _revealed ? 'Hide' : 'Show',
-              icon: Icon(
-                _revealed
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-              ),
-              onPressed: () => setState(() => _revealed = !_revealed),
-            ),
-          IconButton(
-            tooltip: 'Copy',
-            icon: const Icon(Icons.copy_outlined),
-            onPressed: () {
-              AppScope.read(context).clipboard
-                  .copy(widget.value, sensitive: secret);
-              showMessage(
-                context,
-                secret
-                    ? 'Copied. The clipboard clears in 30 seconds.'
-                    : 'Copied.',
-              );
-            },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(
+          title: Text(
+            widget.label,
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-        ],
-      ),
+          subtitle: Text(
+            shown,
+            style: TextStyle(
+              fontSize: 16,
+              color: Theme.of(context).colorScheme.onSurface,
+              fontFamily: secret && _revealed ? 'monospace' : null,
+            ),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (actionUri != null)
+                IconButton(
+                  tooltip: widget.kind == FieldKind.phone ? 'Call' : 'Open',
+                  icon: Icon(
+                    widget.kind == FieldKind.phone
+                        ? Icons.call_outlined
+                        : Icons.open_in_new,
+                  ),
+                  onPressed: () => openExternalUri(context, actionUri),
+                ),
+              if (secret)
+                IconButton(
+                  tooltip: _revealed ? 'Hide' : 'Show',
+                  icon: Icon(
+                    _revealed
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                  onPressed: () => setState(() => _revealed = !_revealed),
+                ),
+              IconButton(
+                tooltip: 'Copy',
+                icon: const Icon(Icons.copy_outlined),
+                onPressed: () {
+                  AppScope.read(context).clipboard
+                      .copy(widget.value, sensitive: secret);
+                  showMessage(
+                    context,
+                    secret
+                        ? 'Copied. The clipboard clears in 30 seconds.'
+                        : 'Copied.',
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        if (_canOfferRenew)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: ActionChip(
+              avatar: const Icon(Icons.event_repeat, size: 18),
+              label: const Text('Mark renewed (+1 yr)'),
+              onPressed: () async {
+                try {
+                  await widget.onRenew!();
+                } on Object catch (e) {
+                  if (context.mounted) showError(context, e);
+                }
+              },
+            ),
+          ),
+      ],
     );
   }
 }

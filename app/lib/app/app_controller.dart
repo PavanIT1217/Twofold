@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -87,13 +88,15 @@ class AppController extends ChangeNotifier {
     DriveBackup? drive,
     this.enableLan = true,
   }) : biometrics = biometrics ?? BiometricUnlock(),
-       reminders = reminders ?? ReminderScheduler(),
-       drive = drive ?? DriveBackup();
+       drive = drive ?? DriveBackup() {
+    this.reminders =
+        reminders ?? ReminderScheduler(onTap: _onReminderNotificationTap);
+  }
 
   final TwofoldCrypto crypto;
   final VaultStore store;
   final BiometricUnlock biometrics;
-  final ReminderScheduler reminders;
+  late final ReminderScheduler reminders;
   final DriveBackup drive;
   final ClipboardGuard clipboard = ClipboardGuard();
 
@@ -138,6 +141,21 @@ class AppController extends ChangeNotifier {
   bool backingUp = false;
   String? lastBackupError;
 
+  /// True when the user tapped a renewal reminder notification and hasn't
+  /// viewed the Coming Up list yet.
+  bool pendingShowUpcoming = false;
+
+  void _onReminderNotificationTap() {
+    pendingShowUpcoming = true;
+    notifyListeners();
+  }
+
+  void clearPendingShowUpcoming() {
+    if (!pendingShowUpcoming) return;
+    pendingShowUpcoming = false;
+    notifyListeners();
+  }
+
   String get myName => identityRecord?.name ?? '';
   String get memberId => identityRecord!.memberId;
   Iterable<NearbyPeer> get nearby => _lan?.nearby ?? const [];
@@ -147,6 +165,9 @@ class AppController extends ChangeNotifier {
   Future<void> init() async {
     identityRecord = await store.readIdentity();
     settings = AppSettings.fromJson(await store.readSettings());
+    if (await reminders.checkLaunchedFromNotification()) {
+      pendingShowUpcoming = true;
+    }
     stage = identityRecord == null ? AppStage.welcome : AppStage.locked;
     notifyListeners();
   }
@@ -338,6 +359,63 @@ class AppController extends ChangeNotifier {
     await store.writeIdentity(identityRecord!);
     notifyListeners();
     return text;
+  }
+
+  /// Checks whether [text] matches the current recovery key without locking
+  /// the vault. Throws [TwofoldCryptoException] if the key is invalid or does
+  /// not match.
+  void verifyRecoveryKey(String text) {
+    final key = crypto.recoveryKeys.parse(text);
+    try {
+      crypto.identities
+          .unlockWithRecoveryKey(identityRecord!.locked, key)
+          .dispose();
+    } finally {
+      key.dispose();
+    }
+  }
+
+  /// Generates a strictly sanitized plain-text diagnostics summary for support
+  /// emails. Never contains vault contents, titles, member names, or keys.
+  String diagnosticReport() {
+    final v = vault;
+    return [
+      'Twofold diagnostics (no vault data or keys included)',
+      'platform: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
+      'stage: ${stage.name}',
+      'autoLockSeconds: ${settings.autoLockSeconds}',
+      'biometricsEnabled: ${settings.biometrics}',
+      'driveBackupEnabled: ${settings.driveBackup}',
+      'lastBackupAt: ${settings.lastBackupAt?.toUtc().toIso8601String() ?? 'never'}',
+      'lastBackupError: ${lastBackupError ?? 'none'}',
+      'lanEnabled: $enableLan',
+      'lanPort: ${lanPort ?? 'none'}',
+      'nearbyPeers: ${nearby.length}',
+      'lastSyncAt: ${lastSyncAt?.toUtc().toIso8601String() ?? 'never'}',
+      'lastSyncError: ${lastSyncError ?? 'none'}',
+      if (v != null) ...[
+        'keyVersion: ${v.keyVersion}',
+        'role: ${v.myRole.name}',
+        'activeMembers: ${v.roster.active.length}',
+        'liveItems: ${v.items.length}',
+        'trashItems: ${v.trash.length}',
+        'referencedFiles: ${v.referencedFiles.length}',
+        'corruptedRecordsSkipped: ${v.corruptedRecordCount}',
+      ],
+    ].join('\n');
+  }
+
+  /// Advances a date field on [item] by one year (for annual renewals) and
+  /// reschedules reminders automatically.
+  Future<VaultItem> renewItemDate(VaultItem item, String fieldKey) async {
+    final parsed = parseFieldDate(item.fields[fieldKey]);
+    if (parsed == null) {
+      throw StateError('That field does not contain a valid date.');
+    }
+    final nextDate = formatFieldDate(addOneYear(parsed));
+    final nextFields = Map<String, String>.from(item.fields)
+      ..[fieldKey] = nextDate;
+    return saveItem(item.copyWith(fields: nextFields));
   }
 
   // ---------------------------------------------------------------------------

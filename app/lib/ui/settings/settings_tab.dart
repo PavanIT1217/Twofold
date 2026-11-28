@@ -77,6 +77,14 @@ class SettingsTab extends StatelessWidget {
                   subtitle: const Text('Your old printed kit stops working'),
                   onTap: () => _newRecoveryKit(context),
                 ),
+                ListTile(
+                  leading: const Icon(Icons.verified_user_outlined),
+                  title: const Text('Test my recovery key'),
+                  subtitle: const Text(
+                    'Check that your printed kit still works',
+                  ),
+                  onTap: () => _testRecoveryKey(context),
+                ),
               ],
             ),
           ),
@@ -165,12 +173,49 @@ class SettingsTab extends StatelessWidget {
           Card(
             child: Column(
               children: [
-                const ListTile(
-                  leading: Icon(Icons.public),
-                  title: Text('twofold.webappslab.com'),
-                  subtitle: Text(
-                    'How Twofold works, privacy policy and support',
+                ListTile(
+                  leading: const Icon(Icons.public),
+                  title: const Text('twofold.webappslab.com'),
+                  subtitle: const Text('How Twofold works and security model'),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: () => openExternalUri(
+                    context,
+                    Uri.parse('https://twofold.webappslab.com'),
                   ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined),
+                  title: const Text('Privacy policy'),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: () => openExternalUri(
+                    context,
+                    Uri.parse('https://twofold.webappslab.com/privacy.html'),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.help_outline),
+                  title: const Text('Support & FAQ'),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: () => openExternalUri(
+                    context,
+                    Uri.parse('https://twofold.webappslab.com/support.html'),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.bug_report_outlined),
+                  title: const Text('Copy diagnostics'),
+                  subtitle: const Text(
+                    'Sanitized status for support — no vault data or keys',
+                  ),
+                  onTap: () async {
+                    await app.clipboard.copy(app.diagnosticReport());
+                    if (context.mounted) {
+                      showMessage(
+                        context,
+                        'Copied sanitized diagnostics (no vault data or keys).',
+                      );
+                    }
+                  },
                 ),
                 ListTile(
                   leading: const Icon(Icons.description_outlined),
@@ -244,6 +289,7 @@ class SettingsTab extends StatelessWidget {
                   label: 'New password',
                   validator: validateNewPassword,
                 ),
+                PasswordStrengthBar(controller: next),
                 if (error != null) ...[
                   const SizedBox(height: 12),
                   Text(
@@ -381,5 +427,78 @@ class SettingsTab extends StatelessWidget {
       destructive: true,
     );
     if (ok) await app.deleteEverything();
+  }
+
+  Future<void> _testRecoveryKey(BuildContext context) async {
+    final app = AppScope.read(context);
+    final controller = TextEditingController();
+    String? feedback;
+    var ok = false;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Test recovery key'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter the key from your printed kit to verify it unlocks this phone.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                autocorrect: false,
+                textCapitalization: TextCapitalization.characters,
+                minLines: 2,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Recovery key',
+                  helperText: 'Dashes and spaces are optional.',
+                ),
+              ),
+              if (feedback != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  feedback!,
+                  style: TextStyle(
+                    color: ok
+                        ? Colors.green.shade700
+                        : Theme.of(context).colorScheme.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+            FilledButton(
+              onPressed: () {
+                try {
+                  app.verifyRecoveryKey(controller.text);
+                  setState(() {
+                    ok = true;
+                    feedback = 'Your recovery key works.';
+                  });
+                } on Object catch (e) {
+                  setState(() {
+                    ok = false;
+                    feedback = formatError(e);
+                  });
+                }
+              },
+              child: const Text('Verify'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
   }
 }

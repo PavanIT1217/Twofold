@@ -21,11 +21,47 @@ class VaultTab extends StatefulWidget {
 class _VaultTabState extends State<VaultTab> {
   final _search = TextEditingController();
   String _query = '';
+  bool _showingUpcomingSheet = false;
 
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  void _maybeShowUpcoming(List<Upcoming> upcoming) {
+    final app = AppScope.read(context);
+    if (!app.pendingShowUpcoming || _showingUpcomingSheet) return;
+    _showingUpcomingSheet = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      app.clearPendingShowUpcoming();
+      try {
+        await showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          builder: (context) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              children: [
+                Text('Coming up', style: displaySerif(context, size: 24)),
+                const SizedBox(height: 12),
+                if (upcoming.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Text('Nothing is due in the next 45 days.'),
+                  )
+                else
+                  for (final u in upcoming) _UpcomingTile(upcoming: u),
+              ],
+            ),
+          ),
+        );
+      } finally {
+        _showingUpcomingSheet = false;
+      }
+    });
   }
 
   @override
@@ -42,6 +78,7 @@ class _VaultTabState extends State<VaultTab> {
         .where((i) => i.type == 'read_first' || i.pinned)
         .toList();
     final upcoming = upcomingDates(items, DateTime.now());
+    _maybeShowUpcoming(upcoming);
     final counts = <Category, int>{};
     for (final i in items) {
       counts.update(i.template.category, (n) => n + 1, ifAbsent: () => 1);
@@ -100,6 +137,32 @@ class _VaultTabState extends State<VaultTab> {
                 ),
             ],
           ),
+          if (app.corruptedRecordCount > 0) ...[
+            const SizedBox(height: 12),
+            Card(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: ListTile(
+                leading: Icon(
+                  Icons.warning_amber_rounded,
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+                title: Text(
+                  '${app.corruptedRecordCount} damaged '
+                  '${app.corruptedRecordCount == 1 ? 'record was' : 'records were'} skipped',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Sync with a paired phone or restore from backup to recover.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (query.isNotEmpty) ...[
             const SizedBox(height: 12),
             if (results.isEmpty)

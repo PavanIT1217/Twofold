@@ -271,6 +271,7 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
         );
       case FieldKind.secret:
         final hidden = _hidden.contains(f.key);
+        final canGenerate = f.key != 'pin';
         return TextFormField(
           controller: controller,
           obscureText: hidden,
@@ -279,15 +280,35 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
           onChanged: (_) => _changed(),
           decoration: InputDecoration(
             labelText: f.label,
-            suffixIcon: IconButton(
-              icon: Icon(
-                hidden
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-              ),
-              onPressed: () => setState(
-                () => hidden ? _hidden.remove(f.key) : _hidden.add(f.key),
-              ),
+            suffixIcon: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (canGenerate)
+                  IconButton(
+                    tooltip: 'Generate strong password',
+                    icon: const Icon(Icons.auto_awesome_outlined),
+                    onPressed: () {
+                      final generated = AppScope.read(context).crypto.passwords
+                          .generate();
+                      controller.text = generated;
+                      setState(() {
+                        _hidden.remove(f.key);
+                        _dirty = true;
+                      });
+                    },
+                  ),
+                IconButton(
+                  tooltip: hidden ? 'Show' : 'Hide',
+                  icon: Icon(
+                    hidden
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                  onPressed: () => setState(
+                    () => hidden ? _hidden.remove(f.key) : _hidden.add(f.key),
+                  ),
+                ),
+              ],
             ),
           ),
         );

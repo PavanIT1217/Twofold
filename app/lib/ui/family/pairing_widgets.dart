@@ -93,7 +93,46 @@ class _ScanScreenState extends State<_ScanScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Scan their Twofold code')),
-    body: MobileScanner(onDetect: _onDetect),
+    body: MobileScanner(
+      onDetect: _onDetect,
+      errorBuilder: (context, error) {
+        final denied =
+            error.errorCode == MobileScannerErrorCode.permissionDenied;
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.no_photography_outlined, size: 48),
+                const SizedBox(height: 16),
+                Text(
+                  denied
+                      ? 'Camera access is turned off'
+                      : 'Could not start the camera',
+                  style: Theme.of(context).textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  denied
+                      ? 'Allow Camera for Twofold in your phone\'s Settings to '
+                            'scan your family\'s pairing code.'
+                      : (error.errorDetails?.message ??
+                            'Close other apps using the camera and try again.'),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Go back'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
   );
 }
 

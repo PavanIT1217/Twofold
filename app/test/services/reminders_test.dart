@@ -59,4 +59,10 @@ void main() {
     final item = _policy({}, reminders: const [Reminder(field: 'next_due')]);
     expect(planReminders([item], today), isEmpty);
   });
+
+  test('addOneYear advances normal and leap-day dates cleanly', () {
+    expect(addOneYear(DateTime(2027, 3, 15)), DateTime(2028, 3, 15));
+    expect(addOneYear(DateTime(2024, 2, 29)), DateTime(2025, 2, 28));
+    expect(formatFieldDate(DateTime(2028, 3, 5)), '2028-03-05');
+  });
 }
