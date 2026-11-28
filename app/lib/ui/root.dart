@@ -42,8 +42,8 @@ class _RootState extends State<Root> {
       // Close any open screens so nothing private is left on the stack.
       Navigator.of(context).popUntil((r) => r.isFirst);
       app.lock();
-    } else if (app.stage == AppStage.open) {
-      app.syncNow();
+    } else if (app.stage == AppStage.open || app.stage == AppStage.joining) {
+      app.onAppResumed();
     }
   }
 

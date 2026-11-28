@@ -39,6 +39,8 @@ class SecureChannel {
     this._sendKey,
     this._receiveKey,
     this.peerId,
+    this.isInitiator,
+    this._frameTimeout,
   );
 
   static const _maxFrame = 64 * 1024 * 1024;
@@ -47,6 +49,7 @@ class SecureChannel {
   /// accepted, so an unknown device can't make this one buffer much data.
   static const _maxHandshakeFrame = 4 * 1024;
   static const _handshakeTimeout = Duration(seconds: 15);
+  static const defaultFrameTimeout = Duration(seconds: 30);
 
   final Socket _socket;
   final _FrameReader _reader;
@@ -56,6 +59,11 @@ class SecureChannel {
 
   /// The authenticated member id of the other phone.
   final String peerId;
+
+  /// True on the phone that dialed the connection.
+  final bool isInitiator;
+
+  final Duration _frameTimeout;
 
   int _sendCounter = 0;
   int _receiveCounter = 0;
@@ -68,6 +76,7 @@ class SecureChannel {
     required String memberId,
     required TrustedKeyLookup trustedKey,
     String? expectedPeer,
+    Duration frameTimeout = defaultFrameTimeout,
   }) => _handshake(
     socket: socket,
     crypto: crypto,
@@ -76,6 +85,7 @@ class SecureChannel {
     trustedKey: trustedKey,
     initiator: true,
     expectedPeer: expectedPeer,
+    frameTimeout: frameTimeout,
   );
 
   /// Runs the handshake as the phone that accepted the connection.
@@ -85,6 +95,7 @@ class SecureChannel {
     required Identity identity,
     required String memberId,
     required TrustedKeyLookup trustedKey,
+    Duration frameTimeout = defaultFrameTimeout,
   }) => _handshake(
     socket: socket,
     crypto: crypto,
@@ -92,6 +103,7 @@ class SecureChannel {
     memberId: memberId,
     trustedKey: trustedKey,
     initiator: false,
+    frameTimeout: frameTimeout,
   );
 
   static Future<SecureChannel> _handshake({
@@ -102,6 +114,7 @@ class SecureChannel {
     required TrustedKeyLookup trustedKey,
     required bool initiator,
     String? expectedPeer,
+    required Duration frameTimeout,
   }) async {
     final sodium = crypto.sodium;
     final reader = _FrameReader(socket, _maxHandshakeFrame);
@@ -183,11 +196,13 @@ class SecureChannel {
         initiator ? forward : backward,
         initiator ? backward : forward,
         peerId,
+        initiator,
+        frameTimeout,
       );
       // Prove both sides derived the same keys before any data moves.
       reader.max = _maxFrame;
       await channel.send({'t': 'ready'});
-      final ready = await channel.receive().timeout(_handshakeTimeout);
+      final ready = await channel.receive(timeout: _handshakeTimeout);
       if (ready['t'] != 'ready') {
         throw const ChannelException('Handshake failed.');
       }
@@ -245,8 +260,16 @@ class SecureChannel {
     await _socket.flush();
   }
 
-  Future<Map<String, Object?>> receive() async {
-    final frame = await _reader.next();
+  Future<Map<String, Object?>> receive({Duration? timeout}) async {
+    final Uint8List frame;
+    try {
+      frame = await _reader.next().timeout(timeout ?? _frameTimeout);
+    } on TimeoutException {
+      _socket.destroy();
+      throw const ChannelException(
+        'Sync timed out waiting for the other phone.',
+      );
+    }
     final Uint8List plain;
     try {
       plain = _aead.decrypt(

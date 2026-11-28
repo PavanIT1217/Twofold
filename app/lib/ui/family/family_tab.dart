@@ -42,34 +42,51 @@ class FamilyTab extends StatelessWidget {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.wifi),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          app.syncing ? 'Syncing…' : 'Home Wi-Fi sync',
-                          style: Theme.of(context).textTheme.titleMedium,
+                  Row(
+                    children: [
+                      const Icon(Icons.wifi),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              app.syncing ? 'Syncing…' : 'Home Wi-Fi sync',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Text(
+                              [
+                                if (app.lastSyncAt != null)
+                                  'Last synced ${timeAgo(app.lastSyncAt!)}'
+                                else
+                                  'Not synced yet',
+                                if (nearby.isNotEmpty)
+                                  '${nearby.length} nearby',
+                              ].join(' · '),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
                         ),
-                        Text(
-                          [
-                            if (app.lastSyncAt != null)
-                              'Last synced ${timeAgo(app.lastSyncAt!)}'
-                            else
-                              'Not synced yet',
-                            if (nearby.isNotEmpty) '${nearby.length} nearby',
-                          ].join(' · '),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+                      ),
+                      FilledButton.tonal(
+                        onPressed: app.syncing ? null : app.syncNow,
+                        child: const Text('Sync'),
+                      ),
+                    ],
                   ),
-                  FilledButton.tonal(
-                    onPressed: app.syncing ? null : app.syncNow,
-                    child: const Text('Sync'),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: app.syncing
+                          ? null
+                          : () => _manualSync(context),
+                      icon: const Icon(Icons.lan_outlined, size: 18),
+                      label: const Text('Connect by address'),
+                    ),
                   ),
                 ],
               ),
@@ -190,6 +207,77 @@ class FamilyTab extends StatelessWidget {
         );
         if (ok) await app.removeMember(m.id);
       }
+    } on Object catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _manualSync(BuildContext context) async {
+    final app = AppScope.read(context);
+    final addresses = await app.myLocalAddresses();
+    final port = app.lanPort;
+    if (!context.mounted) return;
+    final myEndpoint = addresses.isNotEmpty && port != null
+        ? '${addresses.first}:$port'
+        : 'Unavailable';
+    final controller = TextEditingController();
+    final endpoint = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sync by Wi-Fi address'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'If your router blocks automatic discovery, open Twofold on both '
+              'phones and enter the other phone\'s address.',
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'This phone: $myEndpoint',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(fontFamily: 'monospace'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Other phone (IP:port)',
+                hintText: '192.168.1.42:54321',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Sync'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (endpoint == null || endpoint.isEmpty || !context.mounted) return;
+    final parts = endpoint.split(':');
+    final parsedPort = parts.length == 2 ? int.tryParse(parts[1]) : null;
+    if (parts.length != 2 ||
+        parts[0].trim().isEmpty ||
+        parsedPort == null ||
+        parsedPort <= 0 ||
+        parsedPort > 65535) {
+      showMessage(context, 'Enter an address like 192.168.1.42:54321.');
+      return;
+    }
+    try {
+      await app.syncWithAddress(parts[0], parsedPort);
+      if (context.mounted) showMessage(context, 'Synced.');
     } on Object catch (e) {
       if (context.mounted) showError(context, e);
     }

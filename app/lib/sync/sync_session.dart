@@ -83,7 +83,7 @@ class SyncSession {
     final requestedItems = (want['items']! as List).cast<String>();
     final requestedFiles = (want['files']! as List).cast<String>();
 
-    // Send what they asked for.
+    // Exchange record batches first (small JSON metadata).
     var sent = 0;
     if (vault != null) {
       final manifest = vault.manifest();
@@ -93,42 +93,24 @@ class SyncSession {
       ];
       sent = records.length;
       await channel.send({'t': 'records', 'records': records});
-      for (final id in requestedFiles) {
-        if (!sendableFiles.contains(id)) continue;
-        final data = await store.readFile(id);
-        if (data == null) continue;
-        await channel.send({
-          't': 'file',
-          'id': id,
-          'data': base64.encode(data),
-        });
-      }
     } else {
       await channel.send({'t': 'records', 'records': const []});
     }
-    await channel.send({'t': 'end'});
-
-    // Receive what we asked for.
     final recordsMsg = await _expect('records');
     final records = [
       for (final r in recordsMsg['records']! as List)
         EncryptedItem.fromJson((r as Map).cast<String, Object?>()),
     ];
-    var filesReceived = 0;
-    final wanted = wantFiles.toSet();
-    while (true) {
-      final msg = await channel.receive();
-      if (msg['t'] == 'end') break;
-      if (msg['t'] != 'file') {
-        throw const ChannelException('Unexpected message during sync.');
-      }
-      final id = msg['id']! as String;
-      if (!wanted.remove(id)) continue;
-      await store.writeFile(
-        id,
-        Uint8List.fromList(base64.decode(msg['data']! as String)),
-      );
-      filesReceived++;
+
+    // Transfer attachments one direction at a time so neither phone buffers
+    // all incoming files in RAM while sending its own.
+    final int filesReceived;
+    if (channel.isInitiator) {
+      await _sendFiles(vault, requestedFiles, sendableFiles);
+      filesReceived = await _receiveFiles(wantFiles);
+    } else {
+      filesReceived = await _receiveFiles(wantFiles);
+      await _sendFiles(vault, requestedFiles, sendableFiles);
     }
 
     MergeReport? report;
@@ -149,6 +131,46 @@ class SyncSession {
       filesReceived: filesReceived,
       report: report,
     );
+  }
+
+  Future<void> _sendFiles(
+    Vault? vault,
+    List<String> requestedFiles,
+    Set<String> sendableFiles,
+  ) async {
+    if (vault != null) {
+      for (final id in requestedFiles) {
+        if (!sendableFiles.contains(id)) continue;
+        final data = await store.readFile(id);
+        if (data == null) continue;
+        await channel.send({
+          't': 'file',
+          'id': id,
+          'data': base64.encode(data),
+        });
+      }
+    }
+    await channel.send({'t': 'end'});
+  }
+
+  Future<int> _receiveFiles(List<String> wantFiles) async {
+    var filesReceived = 0;
+    final wanted = wantFiles.toSet();
+    while (true) {
+      final msg = await channel.receive();
+      if (msg['t'] == 'end') break;
+      if (msg['t'] != 'file') {
+        throw const ChannelException('Unexpected message during sync.');
+      }
+      final id = msg['id']! as String;
+      if (!wanted.remove(id)) continue;
+      await store.writeFile(
+        id,
+        Uint8List.fromList(base64.decode(msg['data']! as String)),
+      );
+      filesReceived++;
+    }
+    return filesReceived;
   }
 
   Future<Map<String, Object?>> _expect(String type) async {

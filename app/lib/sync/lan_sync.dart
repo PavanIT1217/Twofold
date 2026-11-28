@@ -35,6 +35,7 @@ class LanSync {
     required this.memberId,
     required this.vault,
     required this.onSynced,
+    this.onNearbyChanged,
     this.onError,
   });
 
@@ -48,6 +49,7 @@ class LanSync {
   /// The open vault, or null while this phone is still joining.
   Vault? Function() vault;
   final void Function(SyncResult result) onSynced;
+  final void Function()? onNearbyChanged;
   final void Function(Object error)? onError;
 
   ServerSocket? _server;
@@ -70,13 +72,24 @@ class LanSync {
   }
 
   Future<void> stop() async {
-    await _broadcast?.stop();
-    await _discovery?.stop();
+    try {
+      await _broadcast?.stop();
+    } on Object {
+      // Best-effort cleanup when OS already tore down mDNS.
+    }
+    try {
+      await _discovery?.stop();
+    } on Object {
+      // Best-effort cleanup.
+    }
     _broadcast = null;
     _discovery = null;
     await _server?.close();
     _server = null;
-    _nearby.clear();
+    if (_nearby.isNotEmpty) {
+      _nearby.clear();
+      onNearbyChanged?.call();
+    }
   }
 
   /// Trusts a phone whose QR code was scanned while pairing.
@@ -206,7 +219,9 @@ class LanSync {
         case BonsoirDiscoveryServiceResolvedEvent(:final service):
           _onResolved(service);
         case BonsoirDiscoveryServiceLostEvent(:final service):
-          _nearby.remove(service.attributes['m']);
+          if (_nearby.remove(service.attributes['m']) != null) {
+            onNearbyChanged?.call();
+          }
         default:
           break;
       }
@@ -222,6 +237,7 @@ class LanSync {
     if (vault()?.roster.activeMember(peerId) == null) return;
     final peer = NearbyPeer(memberId: peerId, host: host, port: service.port);
     _nearby[peerId] = peer;
+    onNearbyChanged?.call();
     // Only one side starts the sync, so the two phones don't both dial.
     if (memberId.compareTo(peerId) < 0) {
       syncWith(peer.host, peer.port, expectedPeer: peerId).catchError((
