@@ -212,3 +212,18 @@ String timeAgo(DateTime t, [DateTime? now]) {
   if (d.inDays < 30) return '${d.inDays} days ago';
   return formatDate(t);
 }
+
+/// Anchor rectangle for iPadOS share sheets, which crash if no non-zero
+/// `sharePositionOrigin` is provided.
+Rect shareOrigin(BuildContext context) {
+  final box = context.findRenderObject() as RenderBox?;
+  if (box != null && box.hasSize && !box.size.isEmpty) {
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+  final size = MediaQuery.sizeOf(context);
+  return Rect.fromCenter(
+    center: Offset(size.width / 2, size.height / 2),
+    width: 1,
+    height: 1,
+  );
+}

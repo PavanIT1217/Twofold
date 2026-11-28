@@ -70,6 +70,8 @@
 	<string>Twofold uses the camera to scan your family's pairing codes and to scan documents into your vault.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Twofold lets you add photos of documents to your vault. They are encrypted on this phone.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Twofold saves exported documents or recovery kits to your photo library only when you choose to save them.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Unlock your Twofold vault with Face ID instead of typing your master password.</string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -78,5 +80,7 @@
 	<array>
 		<string>_twofold._tcp</string>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

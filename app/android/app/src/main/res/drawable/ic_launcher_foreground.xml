@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Adaptive icon safe-zone centered 64x64 brand mark scaled to 68dp inside 108dp canvas -->
+    <group
+        android:scaleX="1.0625"
+        android:scaleY="1.0625"
+        android:translateX="20"
+        android:translateY="20">
+        <path
+            android:fillColor="#F6EFE2"
+            android:pathData="M14,16h24l12,12v20a4,4 0,0 1,-4 4H18a4,4 0,0 1,-4 -4V20a4,4 0,0 1,4 -4z" />
+        <path
+            android:fillColor="#D9A441"
+            android:pathData="M38,16v8a4,4 0,0 0,4 4h8z" />
+        <path
+            android:fillColor="#1F3A5F"
+            android:pathData="M32,30a5,5 0,1 0,0 10a5,5 0,1 0,0 -10z" />
+        <path
+            android:fillColor="#1F3A5F"
+            android:pathData="M30,38h4l1.5,8h-7z" />
+    </group>
+</vector>

@@ -1,0 +1,6 @@
+# Copy to key.properties (gitignored) before building a signed Play Store release:
+#   flutter build appbundle --release --dart-define=GOOGLE_SERVER_CLIENT_ID=<web-client-id>
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=upload
+storeFile=/absolute/path/to/twofold-upload-keystore.jks
