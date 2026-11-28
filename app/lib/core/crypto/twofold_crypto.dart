@@ -4,6 +4,7 @@ import 'file_cipher.dart';
 import 'fingerprint.dart';
 import 'identity.dart';
 import 'item_cipher.dart';
+import 'password_generator.dart';
 import 'password_kdf.dart';
 import 'recovery_key.dart';
 import 'sealed_data.dart';
@@ -14,6 +15,7 @@ export 'file_cipher.dart';
 export 'fingerprint.dart';
 export 'identity.dart';
 export 'item_cipher.dart';
+export 'password_generator.dart';
 export 'password_kdf.dart';
 export 'recovery_key.dart';
 export 'vault_key.dart';
@@ -36,6 +38,7 @@ class TwofoldCrypto {
     items = ItemCipher(_sealed);
     files = FileCipher(sodium, _sealed);
     fingerprints = Fingerprints(sodium);
+    passwords = PasswordGenerator(sodium);
   }
 
   /// Loads the libsodium bundled with the app.
@@ -51,4 +54,5 @@ class TwofoldCrypto {
   late final ItemCipher items;
   late final FileCipher files;
   late final Fingerprints fingerprints;
+  late final PasswordGenerator passwords;
 }

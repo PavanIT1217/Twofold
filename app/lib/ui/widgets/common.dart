@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../backup/drive_backup.dart';
 import '../../core/crypto/errors.dart';
+import '../../core/crypto/password_generator.dart';
 import '../../sync/secure_channel.dart';
+import '../app_scope.dart';
 
 /// A password field with a show/hide toggle.
 class PasswordField extends StatefulWidget {
@@ -211,6 +214,64 @@ String timeAgo(DateTime t, [DateTime? now]) {
   if (d.inDays < 1) return '${d.inHours} h ago';
   if (d.inDays < 30) return '${d.inDays} days ago';
   return formatDate(t);
+}
+
+/// Live strength indicator for a new master password.
+class PasswordStrengthBar extends StatelessWidget {
+  const PasswordStrengthBar({super.key, required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) {
+          final text = value.text;
+          if (text.isEmpty) return const SizedBox.shrink();
+          final strength = evaluatePasswordStrength(text);
+          final color = switch (strength) {
+            PasswordStrength.weak => Theme.of(context).colorScheme.error,
+            PasswordStrength.fair => Colors.orange.shade700,
+            PasswordStrength.good => Colors.teal.shade600,
+            PasswordStrength.strong => Colors.green.shade700,
+          };
+          return Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: strength.progress,
+                      minHeight: 6,
+                      color: color,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  strength.label,
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: color, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+}
+
+/// Opens an external URL (website, phone dialer) without triggering auto-lock.
+Future<void> openExternalUri(BuildContext context, Uri uri) async {
+  final app = AppScope.read(context);
+  final launched = await app.whileAway(
+    () => launchUrl(uri, mode: LaunchMode.externalApplication),
+  );
+  if (!launched && context.mounted) {
+    showMessage(context, 'Could not open $uri');
+  }
 }
 
 /// Anchor rectangle for iPadOS share sheets, which crash if no non-zero

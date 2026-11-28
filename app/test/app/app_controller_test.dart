@@ -175,4 +175,44 @@ void main() {
     await again.init();
     expect(again.stage, AppStage.welcome);
   });
+
+  test('verifyRecoveryKey, renewItemDate, and sanitized diagnostics', () async {
+    final app = controller('phone');
+    await app.init();
+    await app.createVault(
+      name: 'Ravi',
+      vaultName: 'Secret Family Vault',
+      password: 'correct horse battery',
+    );
+    final recovery = app.pendingRecoveryKey!;
+    app.recoveryKitSaved();
+
+    // Recovery key self-test accepts the real key and rejects a wrong one.
+    expect(() => app.verifyRecoveryKey(recovery), returnsNormally);
+    final wrongKey = crypto.recoveryKeys.format(crypto.recoveryKeys.generate());
+    expect(
+      () => app.verifyRecoveryKey(wrongKey),
+      throwsA(isA<TwofoldCryptoException>()),
+    );
+
+    // Annual renewal bump moves due date forward by 1 year.
+    final item = await app.saveItem(
+      app.vault!
+          .draft('health_insurance')
+          .copyWith(
+            title: 'Private Policy Title',
+            fields: {'next_due': '2027-04-10'},
+          ),
+    );
+    final renewed = await app.renewItemDate(item, 'next_due');
+    expect(renewed.fields['next_due'], '2028-04-10');
+
+    // Diagnostics report contains operational metrics and zero secrets/PII.
+    final diag = app.diagnosticReport();
+    expect(diag, contains('liveItems: 1'));
+    expect(diag, isNot(contains('Ravi')));
+    expect(diag, isNot(contains('Secret Family Vault')));
+    expect(diag, isNot(contains('Private Policy Title')));
+    expect(diag, isNot(contains(recovery)));
+  });
 }

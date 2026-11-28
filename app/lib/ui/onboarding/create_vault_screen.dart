@@ -101,6 +101,7 @@ class _CreateVaultScreenState extends State<CreateVaultScreen> {
                     'This password protects the vault on this phone. We can\'t reset it, '
                     'so you\'ll get a printable recovery kit next.',
               ),
+              PasswordStrengthBar(controller: _password),
               const SizedBox(height: 16),
               PasswordField(
                 controller: _confirm,

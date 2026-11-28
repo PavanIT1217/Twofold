@@ -30,6 +30,21 @@ DateTime? parseFieldDate(String? value) {
   return DateTime.tryParse(value);
 }
 
+/// Formats a date back into the `yyyy-mm-dd` string stored in vault fields.
+String formatFieldDate(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
+
+/// Advances [date] by one year, clamping Feb 29 to Feb 28 on non-leap years.
+DateTime addOneYear(DateTime date) {
+  final nextYear = date.year + 1;
+  final isLeap =
+      (nextYear % 4 == 0 && nextYear % 100 != 0) || (nextYear % 400 == 0);
+  final day = date.month == 2 && date.day == 29 && !isLeap ? 28 : date.day;
+  return DateTime(nextYear, date.month, day);
+}
+
 /// Every date field on live items that falls within [within] of [today],
 /// soonest first. Shown on the home screen.
 List<Upcoming> upcomingDates(
@@ -82,11 +97,24 @@ List<PlannedReminder> planReminders(Iterable<VaultItem> items, DateTime now) {
 /// Schedules reminder notifications on this phone. The text never names
 /// the item, so nothing private shows on the lock screen.
 class ReminderScheduler {
+  ReminderScheduler({this.onTap});
+
+  final void Function()? onTap;
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _ready = false;
 
   /// Phones limit how many alarms an app may hold; keep well under that.
   static const _maxScheduled = 60;
+
+  Future<bool> checkLaunchedFromNotification() async {
+    try {
+      await _init();
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      return details?.didNotificationLaunchApp ?? false;
+    } on Object {
+      return false;
+    }
+  }
 
   Future<void> _init() async {
     if (_ready) return;
@@ -106,6 +134,7 @@ class ReminderScheduler {
           requestSoundPermission: false,
         ),
       ),
+      onDidReceiveNotificationResponse: (_) => onTap?.call(),
     );
     _ready = true;
   }
