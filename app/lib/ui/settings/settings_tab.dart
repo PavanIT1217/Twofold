@@ -323,6 +323,7 @@ class SettingsTab extends StatelessWidget {
 
   Future<void> _exportBackup(BuildContext context) async {
     final app = AppScope.read(context);
+    final origin = shareOrigin(context);
     try {
       final bytes = await app.backupBytes();
       final now = DateTime.now();
@@ -335,6 +336,7 @@ class SettingsTab extends StatelessWidget {
               XFile.fromData(bytes, mimeType: 'application/json', name: name),
             ],
             fileNameOverrides: [name],
+            sharePositionOrigin: origin,
           ),
         ),
       );

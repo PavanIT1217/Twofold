@@ -78,6 +78,7 @@ class AttachmentScreen extends StatelessWidget {
                   tooltip: 'Share or save',
                   icon: const Icon(Icons.ios_share),
                   onPressed: () async {
+                    final origin = shareOrigin(context);
                     final ok = await confirm(
                       context,
                       title: 'Share a copy?',
@@ -96,6 +97,7 @@ class AttachmentScreen extends StatelessWidget {
                             ),
                           ],
                           fileNameOverrides: [attachment.name],
+                          sharePositionOrigin: origin,
                         ),
                       ),
                     );
