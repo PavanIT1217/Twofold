@@ -295,6 +295,8 @@ class AppController extends ChangeNotifier {
 
   void lock() {
     if (stage != AppStage.open && stage != AppStage.joining) return;
+    _syncTimer?.cancel();
+    _syncTimer = null;
     unawaited(_lan?.stop());
     _lan = null;
     vault?.close();
@@ -304,6 +306,16 @@ class AppController extends ChangeNotifier {
     unawaited(clipboard.clear());
     stage = AppStage.locked;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    unawaited(_lan?.stop());
+    vault?.close();
+    _identity?.dispose();
+    super.dispose();
   }
 
   // ---------------------------------------------------------------------------
@@ -565,6 +577,7 @@ class AppController extends ChangeNotifier {
   Timer? _syncTimer;
 
   void _syncSoon() {
+    if (!enableLan || _lan == null) return;
     _syncTimer?.cancel();
     _syncTimer = Timer(const Duration(seconds: 3), syncNow);
   }

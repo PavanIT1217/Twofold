@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../app/app_controller.dart';
 import '../../data/models.dart';
 import '../app_scope.dart';
 import '../onboarding/recovery_kit_screen.dart';
@@ -266,82 +267,11 @@ class SettingsTab extends StatelessWidget {
 
   Future<void> _changePassword(BuildContext context) async {
     final app = AppScope.read(context);
-    final current = TextEditingController();
-    final next = TextEditingController();
-    final form = GlobalKey<FormState>();
-    var busy = false;
-    String? error;
     final changed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Change master password'),
-          content: Form(
-            key: form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PasswordField(controller: current, label: 'Current password'),
-                const SizedBox(height: 12),
-                PasswordField(
-                  controller: next,
-                  label: 'New password',
-                  validator: validateNewPassword,
-                ),
-                PasswordStrengthBar(controller: next),
-                if (error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: busy ? null : () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: busy
-                  ? null
-                  : () async {
-                      if (!form.currentState!.validate()) return;
-                      setState(() {
-                        busy = true;
-                        error = null;
-                      });
-                      try {
-                        await app.changePassword(current.text, next.text);
-                        if (context.mounted) Navigator.pop(context, true);
-                      } on Object catch (e) {
-                        if (context.mounted) {
-                          setState(() {
-                            busy = false;
-                            error = formatError(e);
-                          });
-                        }
-                      }
-                    },
-              child: busy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Change'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _ChangePasswordDialog(app: app),
     );
-    current.dispose();
-    next.dispose();
     if (changed == true && context.mounted) {
       showMessage(context, 'Master password changed.');
     }
@@ -393,25 +323,10 @@ class SettingsTab extends StatelessWidget {
 
   Future<void> _rename(BuildContext context) async {
     final app = AppScope.read(context);
-    final controller = TextEditingController(text: app.vault!.roster.vaultName);
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rename vault'),
-        content: TextField(controller: controller, autofocus: true),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      builder: (_) => _RenameVaultDialog(initial: app.vault!.roster.vaultName),
     );
-    controller.dispose();
     if (name != null && name.isNotEmpty) await app.renameVault(name);
   }
 
@@ -431,74 +346,216 @@ class SettingsTab extends StatelessWidget {
 
   Future<void> _testRecoveryKey(BuildContext context) async {
     final app = AppScope.read(context);
-    final controller = TextEditingController();
-    String? feedback;
-    var ok = false;
     await showDialog<void>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Test recovery key'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Enter the key from your printed kit to verify it unlocks this phone.',
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                autocorrect: false,
-                textCapitalization: TextCapitalization.characters,
-                minLines: 2,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Recovery key',
-                  helperText: 'Dashes and spaces are optional.',
-                ),
-              ),
-              if (feedback != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  feedback!,
-                  style: TextStyle(
-                    color: ok
-                        ? Colors.green.shade700
-                        : Theme.of(context).colorScheme.error,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ],
+      builder: (_) => _TestRecoveryKeyDialog(app: app),
+    );
+  }
+}
+
+class _ChangePasswordDialog extends StatefulWidget {
+  const _ChangePasswordDialog({required this.app});
+
+  final AppController app;
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final _form = GlobalKey<FormState>();
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Change master password'),
+    content: Form(
+      key: _form,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PasswordField(controller: _current, label: 'Current password'),
+          const SizedBox(height: 12),
+          PasswordField(
+            controller: _next,
+            label: 'New password',
+            validator: validateNewPassword,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-            FilledButton(
-              onPressed: () {
-                try {
-                  app.verifyRecoveryKey(controller.text);
-                  setState(() {
-                    ok = true;
-                    feedback = 'Your recovery key works.';
-                  });
-                } on Object catch (e) {
-                  setState(() {
-                    ok = false;
-                    feedback = formatError(e);
-                  });
-                }
-              },
-              child: const Text('Verify'),
+          PasswordStrengthBar(controller: _next),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ],
-        ),
+        ],
       ),
-    );
-    controller.dispose();
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.pop(context, false),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _busy
+            ? null
+            : () async {
+                if (!_form.currentState!.validate()) return;
+                setState(() {
+                  _busy = true;
+                  _error = null;
+                });
+                try {
+                  await widget.app.changePassword(_current.text, _next.text);
+                  if (context.mounted) Navigator.pop(context, true);
+                } on Object catch (e) {
+                  if (mounted) {
+                    setState(() {
+                      _busy = false;
+                      _error = formatError(e);
+                    });
+                  }
+                }
+              },
+        child: _busy
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Text('Change'),
+      ),
+    ],
+  );
+}
+
+class _RenameVaultDialog extends StatefulWidget {
+  const _RenameVaultDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_RenameVaultDialog> createState() => _RenameVaultDialogState();
+}
+
+class _RenameVaultDialogState extends State<_RenameVaultDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Rename vault'),
+    content: TextField(controller: _controller, autofocus: true),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _controller.text.trim()),
+        child: const Text('Save'),
+      ),
+    ],
+  );
+}
+
+class _TestRecoveryKeyDialog extends StatefulWidget {
+  const _TestRecoveryKeyDialog({required this.app});
+
+  final AppController app;
+
+  @override
+  State<_TestRecoveryKeyDialog> createState() => _TestRecoveryKeyDialogState();
+}
+
+class _TestRecoveryKeyDialogState extends State<_TestRecoveryKeyDialog> {
+  final _controller = TextEditingController();
+  String? _feedback;
+  bool _ok = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Test recovery key'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Enter the key from your printed kit to verify it unlocks this phone.',
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          autocorrect: false,
+          textCapitalization: TextCapitalization.characters,
+          minLines: 2,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Recovery key',
+            helperText: 'Dashes and spaces are optional.',
+          ),
+        ),
+        if (_feedback != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _feedback!,
+            style: TextStyle(
+              color: _ok
+                  ? Colors.green.shade700
+                  : Theme.of(context).colorScheme.error,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Close'),
+      ),
+      FilledButton(
+        onPressed: () {
+          try {
+            widget.app.verifyRecoveryKey(_controller.text);
+            setState(() {
+              _ok = true;
+              _feedback = 'Your recovery key works.';
+            });
+          } on Object catch (e) {
+            setState(() {
+              _ok = false;
+              _feedback = formatError(e);
+            });
+          }
+        },
+        child: const Text('Verify'),
+      ),
+    ],
+  );
 }
