@@ -84,6 +84,33 @@ class FileCipher {
     }
   }
 
+  /// Moves an attachment's per-file key to a newer vault key version without
+  /// touching the encrypted file bytes on disk.
+  Uint8List rewrapKey({
+    required Uint8List wrappedKey,
+    required SecureKey oldVaultKey,
+    required int oldKeyVersion,
+    required SecureKey newVaultKey,
+    required int newKeyVersion,
+    required String vaultId,
+    required String attachmentId,
+  }) {
+    final fileKey = _sealed.unwrapKey(
+      wrappingKey: oldVaultKey,
+      blob: wrappedKey,
+      context: _context(vaultId, attachmentId, oldKeyVersion),
+    );
+    try {
+      return _sealed.wrapKey(
+        wrappingKey: newVaultKey,
+        key: fileKey,
+        context: _context(vaultId, attachmentId, newKeyVersion),
+      );
+    } finally {
+      fileKey.dispose();
+    }
+  }
+
   static Future<Uint8List> _collect(Stream<List<int>> stream) async {
     final builder = BytesBuilder(copy: false);
     await for (final chunk in stream) {

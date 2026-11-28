@@ -130,16 +130,18 @@ class SectionHeader extends StatelessWidget {
   );
 }
 
+/// Converts a thrown error into a user-readable message.
+String formatError(Object error) => switch (error) {
+  TwofoldCryptoException(:final message) => message,
+  StateError(:final message) => message,
+  _ => '$error',
+};
+
 /// Shows an error in a snack bar with a readable message.
 void showError(BuildContext context, Object error) {
-  final message = switch (error) {
-    TwofoldCryptoException(:final message) => message,
-    StateError(:final message) => message,
-    _ => '$error',
-  };
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(SnackBar(content: Text(formatError(error))));
 }
 
 void showMessage(BuildContext context, String message) {

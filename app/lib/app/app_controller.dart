@@ -138,6 +138,7 @@ class AppController extends ChangeNotifier {
   String get memberId => identityRecord!.memberId;
   Iterable<NearbyPeer> get nearby => _lan?.nearby ?? const [];
   int? get lanPort => _lan?.port;
+  int get corruptedRecordCount => vault?.corruptedRecordCount ?? 0;
 
   Future<void> init() async {
     identityRecord = await store.readIdentity();
@@ -151,7 +152,7 @@ class AppController extends ChangeNotifier {
 
   Future<IdentityRecord> _createIdentity(String name, String password) async {
     final recoveryKey = crypto.recoveryKeys.generate();
-    final created = crypto.identities.create(
+    final created = await crypto.identities.createAsync(
       password: password,
       recoveryKey: recoveryKey,
     );
@@ -204,7 +205,7 @@ class AppController extends ChangeNotifier {
   // Locking and unlocking
 
   Future<void> unlockWithPassword(String password) async {
-    _identity = crypto.identities.unlockWithPassword(
+    _identity = await crypto.identities.unlockWithPasswordAsync(
       identityRecord!.locked,
       password,
     );
@@ -297,10 +298,11 @@ class AppController extends ChangeNotifier {
 
   Future<void> changePassword(String current, String next) async {
     // Re-check the current password before replacing it.
-    crypto.identities
-        .unlockWithPassword(identityRecord!.locked, current)
-        .dispose();
-    final locked = crypto.identities.changePassword(
+    (await crypto.identities.unlockWithPasswordAsync(
+      identityRecord!.locked,
+      current,
+    )).dispose();
+    final locked = await crypto.identities.changePasswordAsync(
       identityRecord!.locked,
       _identity!,
       newPassword: next,

@@ -49,6 +49,14 @@ void main() {
       expect(back.memLimit, fastKdf.memLimit);
       expect(back.salt, fastKdf.salt);
     });
+
+    test('deriveAsync matches synchronous derive', () async {
+      final syncKey = crypto.kdf.derive('correct horse', fastKdf);
+      final asyncKey = await crypto.kdf.deriveAsync('correct horse', fastKdf);
+      expect(asyncKey.extractBytes(), syncKey.extractBytes());
+      syncKey.dispose();
+      asyncKey.dispose();
+    });
   });
 
   group('recovery key', () {
@@ -574,6 +582,52 @@ void main() {
           vaultKey: key,
           vaultId: 'v',
           attachmentId: 'b',
+          keyVersion: 1,
+        ),
+        throwsA(isA<TwofoldCryptoException>()),
+      );
+    });
+
+    test('rewrapKey moves a file key to a newer vault key version', () async {
+      final oldKey = crypto.vaultKeys.create();
+      final newKey = crypto.vaultKeys.create();
+      final bytes = sampleBytes(12000);
+      final encrypted = await crypto.files.encrypt(
+        bytes: bytes,
+        vaultKey: oldKey,
+        vaultId: 'v',
+        attachmentId: 'a',
+        keyVersion: 1,
+      );
+      final rewrapped = crypto.files.rewrapKey(
+        wrappedKey: encrypted.wrappedKey,
+        oldVaultKey: oldKey,
+        oldKeyVersion: 1,
+        newVaultKey: newKey,
+        newKeyVersion: 2,
+        vaultId: 'v',
+        attachmentId: 'a',
+      );
+      final decrypted = await crypto.files.decrypt(
+        file: EncryptedFile(
+          wrappedKey: rewrapped,
+          cipherText: encrypted.cipherText,
+        ),
+        vaultKey: newKey,
+        vaultId: 'v',
+        attachmentId: 'a',
+        keyVersion: 2,
+      );
+      expect(decrypted, bytes);
+      await expectLater(
+        crypto.files.decrypt(
+          file: EncryptedFile(
+            wrappedKey: rewrapped,
+            cipherText: encrypted.cipherText,
+          ),
+          vaultKey: oldKey,
+          vaultId: 'v',
+          attachmentId: 'a',
           keyVersion: 1,
         ),
         throwsA(isA<TwofoldCryptoException>()),
