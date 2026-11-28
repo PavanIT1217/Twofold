@@ -220,50 +220,10 @@ class FamilyTab extends StatelessWidget {
     final myEndpoint = addresses.isNotEmpty && port != null
         ? '${addresses.first}:$port'
         : 'Unavailable';
-    final controller = TextEditingController();
     final endpoint = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Sync by Wi-Fi address'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'If your router blocks automatic discovery, open Twofold on both '
-              'phones and enter the other phone\'s address.',
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'This phone: $myEndpoint',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(fontFamily: 'monospace'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Other phone (IP:port)',
-                hintText: '192.168.1.42:54321',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Sync'),
-          ),
-        ],
-      ),
+      builder: (_) => _ManualSyncDialog(myEndpoint: myEndpoint),
     );
-    controller.dispose();
     if (endpoint == null || endpoint.isEmpty || !context.mounted) return;
     final parts = endpoint.split(':');
     final parsedPort = parts.length == 2 ? int.tryParse(parts[1]) : null;
@@ -282,4 +242,64 @@ class FamilyTab extends StatelessWidget {
       if (context.mounted) showError(context, e);
     }
   }
+}
+
+class _ManualSyncDialog extends StatefulWidget {
+  const _ManualSyncDialog({required this.myEndpoint});
+
+  final String myEndpoint;
+
+  @override
+  State<_ManualSyncDialog> createState() => _ManualSyncDialogState();
+}
+
+class _ManualSyncDialogState extends State<_ManualSyncDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Sync by Wi-Fi address'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'If your router blocks automatic discovery, open Twofold on both '
+          'phones and enter the other phone\'s address.',
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'This phone: ${widget.myEndpoint}',
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(fontFamily: 'monospace'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            labelText: 'Other phone (IP:port)',
+            hintText: '192.168.1.42:54321',
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _controller.text.trim()),
+        child: const Text('Sync'),
+      ),
+    ],
+  );
 }
