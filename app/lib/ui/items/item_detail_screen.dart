@@ -37,7 +37,7 @@ class ItemDetailScreen extends StatelessWidget {
     final template = item.template;
     final canEdit = app.vault!.myRole.canEdit;
     final author = app.vault!.roster.members[item.updatedBy]?.name ?? 'someone';
-    final catColors = template.category.colors(Theme.of(context).brightness);
+    final catTint = template.category.tint(context);
 
     final populatedFields = [
       for (final f in template.fields)
@@ -116,18 +116,18 @@ class ItemDetailScreen extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: catColors.bg,
+                  color: catTint.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(template.category.icon, size: 14, color: catColors.fg),
+                    Icon(template.category.icon, size: 14, color: catTint),
                     const SizedBox(width: 6),
                     Text(
                       template.label.toUpperCase(),
                       style: TextStyle(
-                        color: catColors.fg,
+                        color: catTint,
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.0,

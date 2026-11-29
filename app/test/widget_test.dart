@@ -146,7 +146,7 @@ void main() {
       await tester.pumpWidget(TwofoldApp(controller: controller));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Add'));
+      await tester.tap(find.byTooltip('Add'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Login / password'),

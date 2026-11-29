@@ -215,7 +215,7 @@ void main() {
       expect(find.text('Your vault is empty'), findsOneWidget);
 
       // 4. Add a Login item using the libsodium CSPRNG password generator.
-      await tester.tap(find.text('Add'));
+      await tester.tap(find.byTooltip('Add'));
       await tester.pumpAndSettle();
       await scrollAndTap(tester, find.text('Login / password'), delta: 200);
 
@@ -300,7 +300,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Move to trash'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Move to trash'));
+      await tester.tap(find.text('Move to trash').last);
       await waitUntil(tester, () => controller.vault!.trash.length == 1);
 
       await tester.tap(find.text('Settings'));
@@ -308,7 +308,7 @@ void main() {
       await scrollAndTap(tester, find.text('Trash'));
       expect(find.text('Family Floater'), findsOneWidget);
 
-      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.text('Family Floater'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Restore'));
       await waitUntil(tester, () => controller.vault!.trash.isEmpty);
@@ -408,7 +408,7 @@ void main() {
         find.text('Remove Twofold from this phone'),
         delta: 300,
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Remove everything'));
+      await tester.tap(find.text('Remove everything').last);
       await waitUntil(tester, () => controller.stage == AppStage.welcome);
       expect(find.text('Fold it away.'), findsOneWidget);
 

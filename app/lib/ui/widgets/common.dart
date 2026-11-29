@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,6 +9,7 @@ import '../../core/crypto/password_generator.dart';
 import '../../sync/secure_channel.dart';
 import '../app_scope.dart';
 import '../theme.dart';
+import 'ios_primitives.dart';
 
 /// A password field with a clean show/hide toggle and tactile feedback.
 class PasswordField extends StatefulWidget {
@@ -19,9 +21,13 @@ class PasswordField extends StatefulWidget {
     this.onSubmitted,
     this.validator,
     this.helper,
+    this.autofillHints = const [AutofillHints.password],
+    this.textInputAction,
   });
 
   final TextEditingController controller;
+  final Iterable<String>? autofillHints;
+  final TextInputAction? textInputAction;
   final String label;
   final bool autofocus;
   final ValueChanged<String>? onSubmitted;
@@ -43,6 +49,8 @@ class _PasswordFieldState extends State<PasswordField> {
     autocorrect: false,
     enableSuggestions: false,
     keyboardType: TextInputType.visiblePassword,
+    autofillHints: widget.autofillHints,
+    textInputAction: widget.textInputAction,
     onFieldSubmitted: widget.onSubmitted,
     validator: widget.validator,
     decoration: InputDecoration(
@@ -50,9 +58,9 @@ class _PasswordFieldState extends State<PasswordField> {
       helperText: widget.helper,
       helperMaxLines: 3,
       suffixIcon: IconButton(
-        tooltip: _hidden ? 'Show' : 'Hide',
+        tooltip: _hidden ? 'Show password' : 'Hide password',
         icon: Icon(
-          _hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          _hidden ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
           size: 20,
         ),
         onPressed: () {
@@ -111,24 +119,32 @@ class _BusyButtonState extends State<BusyButton> {
   @override
   Widget build(BuildContext context) {
     final tf = context.tf;
+    final onPressed = widget.onPressed == null || _busy ? null : _run;
+    if (_busy) {
+      return FilledButton(
+        onPressed: null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CupertinoActivityIndicator(color: tf.inkSecondary, radius: 9),
+            const SizedBox(width: 10),
+            Text(widget.label),
+          ],
+        ),
+      );
+    }
+    if (widget.icon == null) {
+      return FilledButton(onPressed: onPressed, child: Text(widget.label));
+    }
     return FilledButton.icon(
-      onPressed: widget.onPressed == null || _busy ? null : _run,
-      icon: _busy
-          ? SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.2,
-                color: tf.accentFg,
-              ),
-            )
-          : Icon(widget.icon ?? Icons.arrow_forward_rounded, size: 19),
+      onPressed: onPressed,
+      icon: Icon(widget.icon, size: 19),
       label: Text(widget.label),
     );
   }
 }
 
-/// A refined editorial section label above a grouped card or list.
+/// An iOS section header above a grouped list.
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.text, {super.key, this.trailing});
 
@@ -136,28 +152,26 @@ class SectionHeader extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) {
-    final tf = context.tf;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
-      child: Row(
-        children: [
-          Expanded(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 24, 16, 7),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
             child: Text(
               text.toUpperCase(),
-              style: TextStyle(
-                fontSize: 11.5,
-                letterSpacing: 1.15,
-                fontWeight: FontWeight.w700,
-                color: tf.inkSecondary,
+              style: context.type.footnoteSecondary.copyWith(
+                letterSpacing: 0.1,
               ),
             ),
           ),
-          ?trailing,
-        ],
-      ),
-    );
-  }
+        ),
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 /// Converts a thrown error into a user-readable message.
@@ -196,6 +210,8 @@ void showMessage(BuildContext context, String message) {
     );
 }
 
+/// Asks before doing something. An iOS alert on Apple platforms, a
+/// Material dialog elsewhere.
 Future<bool> confirm(
   BuildContext context, {
   required String title,
@@ -204,6 +220,31 @@ Future<bool> confirm(
   bool destructive = false,
 }) async {
   if (destructive) HapticFeedback.mediumImpact();
+  if (isApple(context)) {
+    return await showCupertinoDialog<bool>(
+          context: context,
+          builder: (context) => CupertinoAlertDialog(
+            title: Text(title),
+            content: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(message),
+            ),
+            actions: [
+              CupertinoDialogAction(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              CupertinoDialogAction(
+                isDestructiveAction: destructive,
+                isDefaultAction: !destructive,
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(action),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
   final tf = context.tf;
   return await showDialog<bool>(
         context: context,
@@ -220,7 +261,7 @@ Future<bool> confirm(
               style: FilledButton.styleFrom(
                 minimumSize: const Size(64, 44),
                 backgroundColor: destructive ? tf.danger : tf.accent,
-                foregroundColor: destructive ? Colors.white : tf.accentFg,
+                foregroundColor: Colors.white,
               ),
               onPressed: () => Navigator.pop(context, true),
               child: Text(action),
@@ -229,6 +270,116 @@ Future<bool> confirm(
         ),
       ) ??
       false;
+}
+
+/// Asks for one line of text, e.g. a new vault name.
+Future<String?> promptText(
+  BuildContext context, {
+  required String title,
+  String? message,
+  String initial = '',
+  String placeholder = '',
+  String action = 'Save',
+}) => showAdaptiveDialog<String>(
+  context: context,
+  builder: (_) => _PromptDialog(
+    title: title,
+    message: message,
+    initial: initial,
+    placeholder: placeholder,
+    action: action,
+  ),
+);
+
+class _PromptDialog extends StatefulWidget {
+  const _PromptDialog({
+    required this.title,
+    required this.message,
+    required this.initial,
+    required this.placeholder,
+    required this.action,
+  });
+
+  final String title;
+  final String? message;
+  final String initial;
+  final String placeholder;
+  final String action;
+
+  @override
+  State<_PromptDialog> createState() => _PromptDialogState();
+}
+
+class _PromptDialogState extends State<_PromptDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.pop(context, _controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    if (isApple(context)) {
+      return CupertinoAlertDialog(
+        title: Text(widget.title),
+        content: Column(
+          children: [
+            if (widget.message != null) ...[
+              const SizedBox(height: 4),
+              Text(widget.message!),
+            ],
+            const SizedBox(height: 12),
+            CupertinoTextField(
+              controller: _controller,
+              autofocus: true,
+              placeholder: widget.placeholder,
+              textCapitalization: TextCapitalization.sentences,
+              clearButtonMode: OverlayVisibilityMode.editing,
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: _submit,
+            child: Text(widget.action),
+          ),
+        ],
+      );
+    }
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.message != null) Text(widget.message!),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            decoration: InputDecoration(hintText: widget.placeholder),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(onPressed: _submit, child: Text(widget.action)),
+      ],
+    );
+  }
 }
 
 /// Formats a date as e.g. "15 Mar 2027".
@@ -316,9 +467,9 @@ class PasswordStrengthBar extends StatelessWidget {
               Text(
                 strength.label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   color: color,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],

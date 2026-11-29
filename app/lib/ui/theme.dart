@@ -73,62 +73,66 @@ class TwofoldColors extends ThemeExtension<TwofoldColors> {
   final Color glassTint;
   final Color shadow;
 
+  // Light: warm paper canvas, white grouped surfaces, one blue accent.
+  // Text colours meet WCAG AA (4.5:1) on both canvas and surface.
   static const light = TwofoldColors(
-    canvas: Color(0xFFF5F1E8),
-    surface: Color(0xFFFFFDF9),
-    surfaceSubtle: Color(0xFFEBE4D6),
+    canvas: Color(0xFFF2F1EE),
+    surface: Color(0xFFFFFFFF),
+    surfaceSubtle: Color(0xFFE8E6E1),
     surfaceElevated: Color(0xFFFFFFFF),
-    hairline: Color(0x17141C2B),
-    inkPrimary: Color(0xFF101828),
-    inkSecondary: Color(0xFF566074),
-    inkTertiary: Color(0xFF838D9F),
-    accent: Color(0xFF183153),
+    hairline: Color(0x383C3C43),
+    inkPrimary: Color(0xFF111318),
+    inkSecondary: Color(0xFF575C67),
+    inkTertiary: Color(0xFF686D78),
+    accent: Color(0xFF2358B0),
     accentFg: Color(0xFFFFFFFF),
-    accentSoft: Color(0x1A183153),
-    gold: Color(0xFFB57D14),
-    goldSoft: Color(0x1FD99B26),
-    ok: Color(0xFF177A56),
-    okSoft: Color(0x1A177A56),
-    warning: Color(0xFFC26A0A),
+    accentSoft: Color(0x1A2358B0),
+    gold: Color(0xFF94620A),
+    goldSoft: Color(0x24E0A526),
+    ok: Color(0xFF1C7449),
+    okSoft: Color(0x1C1C7449),
+    warning: Color(0xFFAA5A06),
     warningSoft: Color(0x1FD97706),
-    danger: Color(0xFFC53030),
-    dangerSoft: Color(0x1AC53030),
-    heroStart: Color(0xFF1B355A),
-    heroEnd: Color(0xFF0E2039),
+    danger: Color(0xFFC42F2A),
+    dangerSoft: Color(0x17C42F2A),
+    heroStart: Color(0xFF213F6B),
+    heroEnd: Color(0xFF12243F),
     heroFg: Color(0xFFFFFFFF),
-    heroMuted: Color(0xC7D8E5F8),
+    heroMuted: Color(0xCCDCE6F5),
     heroAccent: Color(0xFFF2C55C),
-    glassTint: Color(0xD6FAF7F0),
-    shadow: Color(0x0D141C2B),
+    glassTint: Color(0xB8FAF9F7),
+    shadow: Color(0x12141C2B),
   );
 
+  // Dark: near-black canvas (OLED friendly) with lifted grouped surfaces,
+  // the same blue accent hue, brightened for contrast.
   static const dark = TwofoldColors(
-    canvas: Color(0xFF090E18),
-    surface: Color(0xFF121A2A),
-    surfaceSubtle: Color(0xFF1A253A),
-    surfaceElevated: Color(0xFF172236),
-    hairline: Color(0x1CE8EFFD),
-    inkPrimary: Color(0xFFF4F6FA),
-    inkSecondary: Color(0xFF98A5BE),
-    inkTertiary: Color(0xFF6B7892),
-    accent: Color(0xFFEAB949),
-    accentFg: Color(0xFF0A0F1A),
-    accentSoft: Color(0x24EAB949),
-    gold: Color(0xFFF0C45C),
-    goldSoft: Color(0x21EAB949),
-    ok: Color(0xFF34D399),
-    okSoft: Color(0x2134D399),
-    warning: Color(0xFFFBBF24),
-    warningSoft: Color(0x24FBBF24),
-    danger: Color(0xFFF87171),
-    dangerSoft: Color(0x24F87171),
-    heroStart: Color(0xFF1D3559),
-    heroEnd: Color(0xFF11213A),
+    canvas: Color(0xFF0A0B0D),
+    surface: Color(0xFF1B1C20),
+    surfaceSubtle: Color(0xFF2A2B30),
+    surfaceElevated: Color(0xFF232428),
+    hairline: Color(0x5C545458),
+    inkPrimary: Color(0xFFF5F5F7),
+    inkSecondary: Color(0xFFA4A7AF),
+    inkTertiary: Color(0xFF8C8F97),
+    accent: Color(0xFF5A96F8),
+    accentFg: Color(0xFFFFFFFF),
+    accentSoft: Color(0x295A96F8),
+    gold: Color(0xFFE8B952),
+    goldSoft: Color(0x26E8B952),
+    ok: Color(0xFF3DD68C),
+    okSoft: Color(0x243DD68C),
+    warning: Color(0xFFF5B544),
+    warningSoft: Color(0x26F5B544),
+    danger: Color(0xFFFF6961),
+    dangerSoft: Color(0x26FF6961),
+    heroStart: Color(0xFF223D66),
+    heroEnd: Color(0xFF111E33),
     heroFg: Color(0xFFF9F7F2),
-    heroMuted: Color(0xBFD6E3F6),
+    heroMuted: Color(0xC2D6E3F6),
     heroAccent: Color(0xFFF3C862),
-    glassTint: Color(0xCC121A2A),
-    shadow: Color(0x4D000000),
+    glassTint: Color(0xB01E1F23),
+    shadow: Color(0x66000000),
   );
 
   @override
@@ -229,12 +233,52 @@ extension TwofoldThemeX on BuildContext {
   bool get isDark => Theme.of(this).brightness == Brightness.dark;
 }
 
+/// Apple's text styles (points at the default "Large" Dynamic Type size).
+/// Flutter scales them with the system text size, so never put text in a
+/// fixed-height box.
+class TfType {
+  const TfType._(this._color, this._secondary);
+
+  final Color _color;
+  final Color _secondary;
+
+  TextStyle _s(double size, FontWeight w, double tracking, {double? height}) =>
+      TextStyle(
+        fontSize: size,
+        fontWeight: w,
+        letterSpacing: tracking,
+        height: height,
+        color: _color,
+      );
+
+  TextStyle get largeTitle => _s(34, FontWeight.w700, 0.4, height: 1.2);
+  TextStyle get title1 => _s(28, FontWeight.w700, 0.38, height: 1.2);
+  TextStyle get title2 => _s(22, FontWeight.w700, -0.26, height: 1.25);
+  TextStyle get title3 => _s(20, FontWeight.w600, -0.45, height: 1.25);
+  TextStyle get headline => _s(17, FontWeight.w600, -0.43, height: 1.3);
+  TextStyle get body => _s(17, FontWeight.w400, -0.43, height: 1.3);
+  TextStyle get callout => _s(16, FontWeight.w400, -0.31, height: 1.3);
+  TextStyle get subhead => _s(15, FontWeight.w400, -0.23, height: 1.33);
+  TextStyle get footnote => _s(13, FontWeight.w400, -0.08, height: 1.38);
+  TextStyle get caption => _s(12, FontWeight.w400, 0, height: 1.33);
+  TextStyle get caption2 => _s(11, FontWeight.w400, 0.06, height: 1.2);
+
+  /// Secondary-coloured variants for supporting text.
+  TextStyle get subheadSecondary => subhead.copyWith(color: _secondary);
+  TextStyle get footnoteSecondary => footnote.copyWith(color: _secondary);
+  TextStyle get bodySecondary => body.copyWith(color: _secondary);
+}
+
+extension TfTypeX on BuildContext {
+  TfType get type => TfType._(tf.inkPrimary, tf.inkSecondary);
+}
+
 ThemeData buildTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final c = dark ? TwofoldColors.dark : TwofoldColors.light;
 
   final scheme = ColorScheme.fromSeed(
-    seedColor: Brand.navy,
+    seedColor: c.accent,
     brightness: brightness,
     primary: c.accent,
     onPrimary: c.accentFg,
@@ -255,9 +299,13 @@ ThemeData buildTheme(Brightness brightness) {
     brightness: brightness,
     scaffoldBackgroundColor: c.canvas,
     extensions: [c],
-    splashFactory: InkSparkle.splashFactory,
-    highlightColor: c.accent.withValues(alpha: 0.06),
-    splashColor: c.accent.withValues(alpha: 0.08),
+    // iOS has no ink ripples; rows highlight instead (see TfRow).
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: c.inkPrimary.withValues(alpha: dark ? 0.10 : 0.07),
+    splashColor: Colors.transparent,
+    // Keyboard focus rings only when a keyboard is actually used.
+    focusColor: c.accentSoft,
+    materialTapTargetSize: MaterialTapTargetSize.padded,
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
         TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
@@ -269,6 +317,18 @@ ThemeData buildTheme(Brightness brightness) {
       brightness: brightness,
       primaryColor: c.accent,
       scaffoldBackgroundColor: c.canvas,
+      barBackgroundColor: c.canvas.withValues(alpha: 0.86),
+      textTheme: CupertinoTextThemeData(
+        primaryColor: c.accent,
+        navLargeTitleTextStyle: TextStyle(
+          inherit: false,
+          fontSize: 34,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.4,
+          color: c.inkPrimary,
+          fontFamily: 'CupertinoSystemDisplay',
+        ),
+      ),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: c.canvas,
@@ -276,105 +336,107 @@ ThemeData buildTheme(Brightness brightness) {
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       elevation: 0,
-      centerTitle: false,
+      centerTitle: true,
       systemOverlayStyle: dark
           ? SystemUiOverlayStyle.light
           : SystemUiOverlayStyle.dark,
       titleTextStyle: TextStyle(
         color: c.inkPrimary,
-        fontSize: 18,
+        fontSize: 17,
         fontWeight: FontWeight.w600,
-        letterSpacing: -0.3,
+        letterSpacing: -0.43,
       ),
     ),
     cardTheme: CardThemeData(
       elevation: 0,
       color: c.surface,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: c.hairline, width: 1),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       margin: EdgeInsets.zero,
     ),
     dividerTheme: DividerThemeData(
       color: c.hairline,
-      thickness: 0.75,
-      space: 0.75,
+      thickness: 0.5,
+      space: 0.5,
     ),
+    // Fields sit inside grouped sections (see TfSection), so they carry no
+    // box of their own: a floating label over the value, like iOS forms.
     inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: c.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-      labelStyle: TextStyle(
-        color: c.inkSecondary,
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
+      filled: false,
+      isDense: false,
+      contentPadding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      floatingLabelBehavior: FloatingLabelBehavior.auto,
+      labelStyle: TextStyle(color: c.inkSecondary, fontSize: 17),
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+        (states) => TextStyle(
+          color: states.contains(WidgetState.error)
+              ? c.danger
+              : states.contains(WidgetState.focused)
+              ? c.accent
+              : c.inkSecondary,
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+        ),
       ),
-      hintStyle: TextStyle(color: c.inkTertiary, fontSize: 15),
-      helperStyle: TextStyle(color: c.inkSecondary, fontSize: 12, height: 1.4),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c.hairline),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c.hairline),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c.accent, width: 1.6),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c.danger, width: 1.2),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c.danger, width: 1.6),
-      ),
+      hintStyle: TextStyle(color: c.inkTertiary, fontSize: 17),
+      helperStyle: TextStyle(color: c.inkSecondary, fontSize: 13, height: 1.35),
+      errorStyle: TextStyle(color: c.danger, fontSize: 13),
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
+      suffixIconColor: c.inkSecondary,
+    ),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: c.accent,
+      selectionColor: c.accent.withValues(alpha: 0.25),
+      selectionHandleColor: c.accent,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: c.accent,
         foregroundColor: c.accentFg,
-        disabledBackgroundColor: c.surfaceSubtle,
+        disabledBackgroundColor: c.inkPrimary.withValues(alpha: 0.08),
         disabledForegroundColor: c.inkTertiary,
-        minimumSize: const Size(64, 52),
+        minimumSize: const Size(64, 50),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        shape: const StadiumBorder(),
         textStyle: const TextStyle(
           fontWeight: FontWeight.w600,
-          fontSize: 15.5,
-          letterSpacing: -0.2,
+          fontSize: 17,
+          letterSpacing: -0.43,
         ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
+      // Rendered as iOS "tinted" buttons: soft accent fill, no outline.
       style: OutlinedButton.styleFrom(
-        foregroundColor: c.inkPrimary,
-        minimumSize: const Size(64, 52),
+        foregroundColor: c.accent,
+        backgroundColor: c.accentSoft,
+        minimumSize: const Size(64, 50),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        side: BorderSide(color: c.hairline, width: 1.2),
-        backgroundColor: c.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        side: BorderSide.none,
+        shape: const StadiumBorder(),
         textStyle: const TextStyle(
           fontWeight: FontWeight.w600,
-          fontSize: 15,
-          letterSpacing: -0.15,
+          fontSize: 17,
+          letterSpacing: -0.43,
         ),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: c.accent,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        minimumSize: const Size(44, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        shape: const StadiumBorder(),
         textStyle: const TextStyle(
-          fontWeight: FontWeight.w600,
-          fontSize: 14.5,
-          letterSpacing: -0.1,
+          fontWeight: FontWeight.w400,
+          fontSize: 17,
+          letterSpacing: -0.43,
         ),
       ),
     ),
@@ -382,55 +444,52 @@ ThemeData buildTheme(Brightness brightness) {
       backgroundColor: c.surfaceElevated,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: c.hairline),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
       titleTextStyle: TextStyle(
         color: c.inkPrimary,
-        fontSize: 19,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.3,
+        fontSize: 20,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.45,
       ),
       contentTextStyle: TextStyle(
         color: c.inkSecondary,
-        fontSize: 14.5,
-        height: 1.45,
+        fontSize: 15,
+        height: 1.4,
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: c.surfaceElevated,
+      backgroundColor: c.canvas,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      modalBarrierColor: Colors.black.withValues(alpha: dark ? 0.65 : 0.35),
-      dragHandleColor: c.inkTertiary.withValues(alpha: 0.4),
-      dragHandleSize: const Size(38, 4),
+      modalBarrierColor: Colors.black.withValues(alpha: dark ? 0.6 : 0.3),
+      dragHandleColor: c.inkTertiary.withValues(alpha: 0.5),
+      dragHandleSize: const Size(36, 5),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      elevation: 8,
-      backgroundColor: dark ? const Color(0xFF1F2B42) : const Color(0xFF131D30),
+      elevation: 0,
+      backgroundColor: dark ? const Color(0xFF2C2D32) : const Color(0xFF1C1D21),
       contentTextStyle: const TextStyle(
         color: Colors.white,
-        fontSize: 13.5,
+        fontSize: 15,
         fontWeight: FontWeight.w500,
+        letterSpacing: -0.23,
       ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(999),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
-      ),
-      insetPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      shape: const StadiumBorder(),
+      insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
     ),
     popupMenuTheme: PopupMenuThemeData(
       color: c.surfaceElevated,
       surfaceTintColor: Colors.transparent,
-      elevation: 10,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: c.hairline),
+      elevation: 12,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    switchTheme: SwitchThemeData(
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? c.ok : null,
       ),
     ),
     listTileTheme: ListTileThemeData(
@@ -438,41 +497,22 @@ ThemeData buildTheme(Brightness brightness) {
       textColor: c.inkPrimary,
       titleTextStyle: TextStyle(
         color: c.inkPrimary,
-        fontSize: 15.5,
-        fontWeight: FontWeight.w500,
-        letterSpacing: -0.15,
+        fontSize: 17,
+        letterSpacing: -0.43,
       ),
       subtitleTextStyle: TextStyle(
         color: c.inkSecondary,
-        fontSize: 13,
-        height: 1.35,
+        fontSize: 15,
+        height: 1.33,
       ),
     ),
-    searchBarTheme: SearchBarThemeData(
-      elevation: const WidgetStatePropertyAll(0),
-      backgroundColor: WidgetStatePropertyAll(c.surfaceSubtle),
-      surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-      shadowColor: const WidgetStatePropertyAll(Colors.transparent),
-      constraints: const BoxConstraints(minHeight: 44, maxHeight: 48),
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 14),
-      ),
-      shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-      textStyle: WidgetStatePropertyAll(
-        TextStyle(color: c.inkPrimary, fontSize: 15),
-      ),
-      hintStyle: WidgetStatePropertyAll(
-        TextStyle(color: c.inkSecondary, fontSize: 15),
-      ),
-    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: c.inkSecondary),
   );
 }
 
-/// Editorial serif display style with tight optical tracking, pairing Apple's
-/// New York / Iowan Old Style on iOS & macOS with Georgia / Noto Serif.
+/// Serif reserved for brand moments: the welcome headline, the unlock
+/// greeting, the recovery kit and empty states. Iowan Old Style ships with
+/// iOS and macOS; other platforms fall back to Georgia or Noto Serif.
 TextStyle displaySerif(
   BuildContext context, {
   double size = 32,
@@ -480,34 +520,33 @@ TextStyle displaySerif(
   FontWeight weight = FontWeight.w600,
   FontStyle style = FontStyle.normal,
 }) => TextStyle(
-  fontFamily: 'New York',
-  fontFamilyFallback: const [
-    'Iowan Old Style',
-    'Georgia',
-    'Noto Serif',
-    'serif',
-  ],
+  fontFamily: 'Iowan Old Style',
+  fontFamilyFallback: const ['Georgia', 'Noto Serif', 'serif'],
   fontSize: size,
-  height: 1.08,
-  letterSpacing: size >= 28 ? -0.6 : -0.3,
+  height: 1.12,
+  letterSpacing: size >= 28 ? -0.5 : -0.2,
   fontWeight: weight,
   fontStyle: style,
   color: color ?? context.tf.inkPrimary,
 );
 
-/// Tabular monospace typography for keys, policy numbers, countdowns & codes.
+/// Monospace for the recovery key and pair numbers only. Menlo ships with
+/// iOS; Android falls back to its monospace font.
 TextStyle monoStyle(
   BuildContext context, {
-  double size = 14,
+  double size = 17,
   Color? color,
-  FontWeight weight = FontWeight.w500,
-  double letterSpacing = 0.2,
+  FontWeight weight = FontWeight.w600,
+  double letterSpacing = 1.2,
 }) => TextStyle(
-  fontFamily: 'SF Mono',
-  fontFamilyFallback: const ['Menlo', 'Consolas', 'monospace'],
+  fontFamily: 'Menlo',
+  fontFamilyFallback: const ['Roboto Mono', 'monospace'],
   fontSize: size,
   fontWeight: weight,
   letterSpacing: letterSpacing,
   fontFeatures: const [FontFeature.tabularFigures()],
   color: color ?? context.tf.inkPrimary,
 );
+
+/// Tabular figures in the system font, for numbers that line up.
+const tabular = [FontFeature.tabularFigures()];

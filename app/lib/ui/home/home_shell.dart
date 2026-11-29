@@ -86,8 +86,8 @@ class _HomeShellState extends State<HomeShell> {
                       ),
                       const SizedBox(height: 6),
                       _SidebarItem(
-                        icon: CupertinoIcons.slider_horizontal_3,
-                        selectedIcon: CupertinoIcons.slider_horizontal_3,
+                        icon: CupertinoIcons.gear,
+                        selectedIcon: CupertinoIcons.gear_solid,
                         label: 'Settings',
                         selected: _tab == 2,
                         onTap: () => _select(2),
@@ -105,48 +105,67 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
 
+    final tf = context.tf;
     return Scaffold(
       extendBody: true,
       body: IndexedStack(index: _tab, children: pages),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-        child: Align(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: FrostedGlass(
-              padding: const EdgeInsets.all(6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _GlassTabItem(
-                      icon: CupertinoIcons.lock_shield,
-                      selectedIcon: CupertinoIcons.lock_shield_fill,
-                      label: 'Vault',
-                      selected: _tab == 0,
-                      onTap: () => _select(0),
-                    ),
+      bottomNavigationBar: DecoratedBox(
+        // Content fades out under the bar instead of showing through it.
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              tf.canvas.withValues(alpha: 0),
+              tf.canvas.withValues(alpha: 0.92),
+            ],
+            stops: const [0, 0.55],
+          ),
+        ),
+        child: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(24, 18, 24, 10),
+          child: Align(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                child: FrostedGlass(
+                  padding: const EdgeInsets.all(4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _GlassTabItem(
+                          icon: CupertinoIcons.lock_shield,
+                          selectedIcon: CupertinoIcons.lock_shield_fill,
+                          label: 'Vault',
+                          selected: _tab == 0,
+                          onTap: () => _select(0),
+                        ),
+                      ),
+                      Expanded(
+                        child: _GlassTabItem(
+                          icon: CupertinoIcons.person_2,
+                          selectedIcon: CupertinoIcons.person_2_fill,
+                          label: 'Family',
+                          selected: _tab == 1,
+                          badge: hasNearby,
+                          onTap: () => _select(1),
+                        ),
+                      ),
+                      Expanded(
+                        child: _GlassTabItem(
+                          icon: CupertinoIcons.gear,
+                          selectedIcon: CupertinoIcons.gear_solid,
+                          label: 'Settings',
+                          selected: _tab == 2,
+                          onTap: () => _select(2),
+                        ),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: _GlassTabItem(
-                      icon: CupertinoIcons.person_2,
-                      selectedIcon: CupertinoIcons.person_2_fill,
-                      label: 'Family',
-                      selected: _tab == 1,
-                      badge: hasNearby,
-                      onTap: () => _select(1),
-                    ),
-                  ),
-                  Expanded(
-                    child: _GlassTabItem(
-                      icon: CupertinoIcons.slider_horizontal_3,
-                      selectedIcon: CupertinoIcons.slider_horizontal_3,
-                      label: 'Settings',
-                      selected: _tab == 2,
-                      onTap: () => _select(2),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -176,57 +195,63 @@ class _GlassTabItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tf = context.tf;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
-        decoration: BoxDecoration(
-          color: selected ? tf.accentSoft : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(
-                  selected ? selectedIcon : icon,
-                  size: 21,
-                  color: selected ? tf.accent : tf.inkSecondary,
-                ),
-                if (badge)
-                  Positioned(
-                    top: -2,
-                    right: -4,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: tf.ok,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: tf.surface, width: 1.5),
+    final color = selected ? tf.accent : tf.inkPrimary;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: badge ? '$label, family phone nearby' : label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.fromLTRB(8, 7, 8, 6),
+          decoration: BoxDecoration(
+            color: selected
+                ? tf.inkPrimary.withValues(alpha: context.isDark ? 0.12 : 0.07)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(selected ? selectedIcon : icon, size: 23, color: color),
+                  if (badge)
+                    Positioned(
+                      top: -1,
+                      right: -5,
+                      child: Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          color: tf.ok,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: tf.surface, width: 1.5),
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? tf.accent : tf.inkSecondary,
-                letterSpacing: -0.1,
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                  letterSpacing: 0.05,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -39,6 +39,12 @@ class TwofoldApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
+        // Dynamic Type: follow the system text size, capped where the
+        // layouts would stop making sense.
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 2.2,
+          child: child!,
+        ),
         home: const Root(),
       ),
     );

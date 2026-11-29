@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/templates.dart';
 import '../theme.dart';
+import 'ios_primitives.dart';
 
 /// Custom-painted Twofold folded-document keyhole emblem, rendered cleanly at
 /// any DPI without raster assets.
@@ -140,14 +141,13 @@ class _TwofoldEmblemPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Curated vector icon & heritage tonal palette for every vault category,
-/// replacing raw system emojis across the entire UI.
+/// Icon and tile colour for each category, from Apple's system palette.
 extension CategoryVisuals on Category {
   IconData get icon => switch (this) {
     Category.insurance => CupertinoIcons.shield_lefthalf_fill,
     Category.property => CupertinoIcons.house_fill,
     Category.banking => Icons.account_balance_rounded,
-    Category.investments => CupertinoIcons.graph_square_fill,
+    Category.investments => CupertinoIcons.chart_bar_alt_fill,
     Category.passwords => Icons.key_rounded,
     Category.ids => CupertinoIcons.person_crop_rectangle_fill,
     Category.vehicles => CupertinoIcons.car_detailed,
@@ -155,48 +155,41 @@ extension CategoryVisuals on Category {
     Category.notes => CupertinoIcons.doc_text_fill,
   };
 
-  /// Tonal icon-well tint & icon foreground, balanced for Light and Dark modes.
-  ({Color bg, Color fg}) colors(Brightness brightness) {
-    final dark = brightness == Brightness.dark;
-    return switch (this) {
-      Category.insurance => (
-        bg: dark ? const Color(0x2660A5FA) : const Color(0xFFE7EFFA),
-        fg: dark ? const Color(0xFF8CC1FF) : const Color(0xFF1B4580),
-      ),
-      Category.property => (
-        bg: dark ? const Color(0x26FB923C) : const Color(0xFFF9ECE2),
-        fg: dark ? const Color(0xFFFAB074) : const Color(0xFFA84C1C),
-      ),
-      Category.banking => (
-        bg: dark ? const Color(0x2434D399) : const Color(0xFFE4F3EC),
-        fg: dark ? const Color(0xFF5CE0B0) : const Color(0xFF176B4B),
-      ),
-      Category.investments => (
-        bg: dark ? const Color(0x242DD4BF) : const Color(0xFFE3F3F2),
-        fg: dark ? const Color(0xFF5EEAD4) : const Color(0xFF0F6B66),
-      ),
-      Category.passwords => (
-        bg: dark ? const Color(0x26F0C45C) : const Color(0xFFF8EED8),
-        fg: dark ? const Color(0xFFF4CC6C) : const Color(0xFF9C690E),
-      ),
-      Category.ids => (
-        bg: dark ? const Color(0x26A78BFA) : const Color(0xFFEEEAF9),
-        fg: dark ? const Color(0xFFC4B0FF) : const Color(0xFF563EA8),
-      ),
-      Category.vehicles => (
-        bg: dark ? const Color(0x2638BDF8) : const Color(0xFFE4F1F8),
-        fg: dark ? const Color(0xFF7DD3FC) : const Color(0xFF1A5E85),
-      ),
-      Category.contacts => (
-        bg: dark ? const Color(0x26FB7185) : const Color(0xFFFCE9ED),
-        fg: dark ? const Color(0xFFFDA4AF) : const Color(0xFFAA304A),
-      ),
-      Category.notes => (
-        bg: dark ? const Color(0x26CBD5E1) : const Color(0xFFEEEAE2),
-        fg: dark ? const Color(0xFFCBD5E1) : const Color(0xFF4F5565),
-      ),
-    };
-  }
+  Color tint(BuildContext context) => switch (this) {
+    Category.insurance => TfTint.blue(context),
+    Category.property => TfTint.orange(context),
+    Category.banking => TfTint.green(context),
+    Category.investments => TfTint.teal(context),
+    Category.passwords => TfTint.graphite(context),
+    Category.ids => TfTint.purple(context),
+    Category.vehicles => TfTint.indigo(context),
+    Category.contacts => TfTint.pink(context),
+    Category.notes => TfTint.amber(context),
+  };
+}
+
+/// A more specific icon for each kind of item, so a list of three insurance
+/// policies doesn't show three identical shields.
+extension TemplateVisuals on ItemTemplate {
+  IconData get icon => switch (type) {
+    'life_insurance' => CupertinoIcons.heart_fill,
+    'health_insurance' => CupertinoIcons.staroflife_fill,
+    'vehicle_insurance' => CupertinoIcons.car_fill,
+    'home_insurance' => CupertinoIcons.house_alt_fill,
+    'property' => CupertinoIcons.building_2_fill,
+    'bank_account' => Icons.account_balance_rounded,
+    'locker' => CupertinoIcons.lock_fill,
+    'deposit' => Icons.savings_rounded,
+    'investment' => CupertinoIcons.chart_bar_alt_fill,
+    'id_document' => CupertinoIcons.person_crop_rectangle_fill,
+    'vehicle' => CupertinoIcons.car_detailed,
+    'loan' => Icons.request_quote_rounded,
+    'contact' => CupertinoIcons.phone_fill,
+    'note' => CupertinoIcons.doc_text_fill,
+    'read_first' => CupertinoIcons.book_fill,
+    'login' => Icons.key_rounded,
+    _ => category.icon,
+  };
 }
 
 /// Small decorative brass dog-ear fold for signature heirloom hero cards.
