@@ -11,16 +11,10 @@ import '../widgets/common.dart';
 import '../widgets/ios_primitives.dart';
 
 class AttachmentTile extends StatelessWidget {
-  const AttachmentTile({
-    super.key,
-    required this.attachment,
-    this.onRemove,
-    this.grouped = false,
-  });
+  const AttachmentTile({super.key, required this.attachment, this.onRemove});
 
   final Attachment attachment;
   final VoidCallback? onRemove;
-  final bool grouped;
 
   @override
   Widget build(BuildContext context) {
@@ -29,99 +23,46 @@ class AttachmentTile extends StatelessWidget {
     final sizeLabel = kb > 1024
         ? '${(kb / 1024).toStringAsFixed(1)} MB'
         : '$kb KB';
-    final badgeBg = attachment.isPdf
-        ? tf.dangerSoft
+    final kind = attachment.isPdf
+        ? 'PDF'
         : attachment.isImage
-        ? tf.accentSoft
-        : tf.surfaceSubtle;
-    final badgeFg = attachment.isPdf
-        ? tf.danger
-        : attachment.isImage
-        ? tf.accent
-        : tf.inkSecondary;
-
-    final row = InkWell(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        Navigator.push(
-          context,
-          appRoute<void>(AttachmentScreen(attachment: attachment)),
-        );
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        child: Row(
-          children: [
-            IconBadge(
-              icon: attachment.isImage
-                  ? CupertinoIcons.photo
-                  : attachment.isPdf
-                  ? CupertinoIcons.doc_text_fill
-                  : CupertinoIcons.doc_fill,
-              backgroundColor: badgeBg,
-              iconColor: badgeFg,
-              size: 40,
-              iconSize: 19,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    attachment.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: tf.inkPrimary,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${attachment.isPdf
-                        ? 'PDF'
-                        : attachment.isImage
-                        ? 'Image'
-                        : 'File'} · $sizeLabel',
-                    style: monoStyle(context, size: 12, color: tf.inkSecondary),
-                  ),
-                ],
-              ),
-            ),
-            if (onRemove != null)
-              IconButton(
-                icon: Icon(
-                  CupertinoIcons.xmark_circle_fill,
-                  size: 20,
-                  color: tf.inkTertiary,
-                ),
-                tooltip: 'Remove',
-                onPressed: onRemove,
-              )
-            else
-              Icon(
-                CupertinoIcons.chevron_right,
-                size: 16,
-                color: tf.inkTertiary,
-              ),
-          ],
-        ),
+        ? 'Image'
+        : 'File';
+    return TfRow(
+      leading: TfIconTile(
+        icon: attachment.isImage
+            ? CupertinoIcons.photo_fill
+            : attachment.isPdf
+            ? CupertinoIcons.doc_richtext
+            : CupertinoIcons.doc_fill,
+        color: attachment.isPdf
+            ? TfTint.red(context)
+            : attachment.isImage
+            ? TfTint.orange(context)
+            : TfTint.gray(context),
       ),
-    );
-
-    if (grouped) return row;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Container(
-        decoration: BoxDecoration(
-          color: tf.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: tf.hairline),
-        ),
-        child: ClipRRect(borderRadius: BorderRadius.circular(18), child: row),
+      title: attachment.name,
+      subtitle: '$kind · $sizeLabel',
+      maxSubtitleLines: 1,
+      accessory: onRemove == null ? TfAccessory.chevron : TfAccessory.none,
+      trailing: onRemove == null
+          ? null
+          : CupertinoButton(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(44, 44),
+              onPressed: onRemove,
+              child: Semantics(
+                label: 'Remove ${attachment.name}',
+                child: Icon(
+                  CupertinoIcons.minus_circle_fill,
+                  size: 22,
+                  color: tf.danger,
+                ),
+              ),
+            ),
+      onTap: () => Navigator.push(
+        context,
+        appRoute<void>(AttachmentScreen(attachment: attachment)),
       ),
     );
   }
@@ -235,7 +176,7 @@ class AttachmentScreen extends StatelessWidget {
                 style: TextStyle(color: tf.inkSecondary),
               ),
             ),
-            _ => const Center(child: CircularProgressIndicator()),
+            _ => const Center(child: CupertinoActivityIndicator()),
           },
         );
       },

@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../app_scope.dart';
 import '../items/item_tile.dart';
@@ -8,10 +9,12 @@ import '../theme.dart';
 import '../widgets/ios_primitives.dart';
 import 'vault_tab.dart';
 
+/// One category's items, or every item grouped by category when
+/// [category] is null.
 class CategoryScreen extends StatefulWidget {
-  const CategoryScreen({super.key, required this.category});
+  const CategoryScreen({super.key, this.category});
 
-  final Category category;
+  final Category? category;
 
   @override
   State<CategoryScreen> createState() => _CategoryScreenState();
@@ -27,151 +30,113 @@ class _CategoryScreenState extends State<CategoryScreen> {
     super.dispose();
   }
 
-  Future<void> _addInCategory(BuildContext context) async {
-    final matching = templates
-        .where((t) => t.category == widget.category)
-        .toList();
+  Future<void> _add(BuildContext context) async {
+    final category = widget.category;
+    if (category == null) return addItem(context);
+    final matching = templates.where((t) => t.category == category).toList();
     if (matching.length == 1) {
-      await addItem(context, type: matching.first.type);
-    } else {
-      final chosen = await pickTemplate(
-        context,
-        initialCategory: widget.category,
-      );
-      if (chosen != null && context.mounted) {
-        await addItem(context, type: chosen);
-      }
+      return addItem(context, type: matching.first.type);
+    }
+    final chosen = await pickTemplate(context, initialCategory: category);
+    if (chosen != null && context.mounted) {
+      await addItem(context, type: chosen);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final vault = AppScope.of(context).vault!;
-    final canEdit = vault.myRole.canEdit;
     final tf = context.tf;
-    final all =
+    final category = widget.category;
+    final q = _query.trim().toLowerCase();
+    final items =
         vault.items
-            .where((i) => i.template.category == widget.category)
+            .where((i) => category == null || i.template.category == category)
+            .where((i) => q.isEmpty || i.searchText.contains(q))
             .toList()
           ..sort(
             (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
           );
-    final q = _query.trim().toLowerCase();
-    final items = q.isEmpty
-        ? all
-        : all.where((i) => i.searchText.contains(q)).toList();
+    final groups = <Category, List<VaultItem>>{};
+    for (final i in items) {
+      (groups[i.template.category] ??= []).add(i);
+    }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CategoryBadge(category: widget.category, size: 30, iconSize: 15),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                widget.category.label,
-                overflow: TextOverflow.ellipsis,
+    return TfPage(
+      title: category?.label ?? 'All items',
+      previousPageTitle: vault.roster.vaultName,
+      actions: [
+        if (vault.myRole.canEdit)
+          TfNavButton(
+            icon: CupertinoIcons.add,
+            label: 'Add',
+            prominent: true,
+            onPressed: () => _add(context),
+          ),
+      ],
+      slivers: [
+        SliverResponsive(
+          sliver: SliverList.list(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                child: CupertinoSearchTextField(
+                  controller: _search,
+                  placeholder: category == null
+                      ? 'Search all items'
+                      : 'Search ${category.label.toLowerCase()}',
+                  backgroundColor: tf.inkPrimary.withValues(
+                    alpha: context.isDark ? 0.12 : 0.06,
+                  ),
+                  style: context.type.body,
+                  onChanged: (v) => setState(() => _query = v),
+                  onSuffixTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      _search.clear();
+                      _query = '';
+                    });
+                  },
+                ),
               ),
-            ),
-          ],
-        ),
-        actions: [
-          if (canEdit)
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: HeaderPillButton(
-                icon: Icons.add_rounded,
-                label: 'Add',
-                onPressed: () => _addInCategory(context),
-              ),
-            ),
-        ],
-      ),
-      body: ResponsiveBody(
-        child: all.isEmpty
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+              if (items.isEmpty)
+                EmptyState(
+                  icon: q.isEmpty
+                      ? (category == null
+                            ? CupertinoIcons.tray
+                            : CupertinoIcons.square_stack_3d_up)
+                      : CupertinoIcons.search,
+                  title: q.isEmpty ? 'Nothing here yet' : 'Nothing matches.',
+                )
+              else if (category != null)
+                TfSection(
+                  topGap: 16,
+                  footer:
+                      '${items.length} ${items.length == 1 ? 'item' : 'items'}',
+                  children: [
+                    for (final item in items)
+                      ItemTile(
+                        item: item,
+                        showType:
+                            templates
+                                .where((t) => t.category == category)
+                                .length >
+                            1,
+                      ),
+                  ],
+                )
+              else
+                for (final e in groups.entries)
+                  TfSection(
+                    header: e.key.label,
                     children: [
-                      CategoryBadge(
-                        category: widget.category,
-                        size: 56,
-                        iconSize: 26,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Nothing in ${widget.category.label} yet',
-                        style: displaySerif(context, size: 22),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Keep these details safe and ready whenever your family needs them.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: tf.inkSecondary, fontSize: 14),
-                      ),
-                      if (canEdit) ...[
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          onPressed: () => _addInCategory(context),
-                          icon: const Icon(Icons.add_rounded),
-                          label: Text('Add to ${widget.category.label}'),
-                        ),
-                      ],
+                      for (final item in e.value) ItemTile(item: item),
                     ],
                   ),
-                ),
-              )
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-                children: [
-                  if (all.length > 3) ...[
-                    SearchBar(
-                      controller: _search,
-                      hintText: 'Filter ${widget.category.label.toLowerCase()}',
-                      leading: Icon(
-                        CupertinoIcons.search,
-                        size: 18,
-                        color: tf.inkSecondary,
-                      ),
-                      onChanged: (v) => setState(() => _query = v),
-                      trailing: [
-                        if (_query.isNotEmpty)
-                          IconButton(
-                            icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => setState(() {
-                              _search.clear();
-                              _query = '';
-                            }),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (items.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 32),
-                      child: Center(
-                        child: Text(
-                          'Nothing matches.',
-                          style: TextStyle(color: tf.inkSecondary),
-                        ),
-                      ),
-                    )
-                  else
-                    InsetGroup(
-                      dividerIndent: 68,
-                      children: [
-                        for (final item in items)
-                          ItemTile(item: item, grouped: true),
-                      ],
-                    ),
-                ],
-              ),
-      ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

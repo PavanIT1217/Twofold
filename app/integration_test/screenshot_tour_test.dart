@@ -232,12 +232,14 @@ void main() {
     await shot('09_item_detail_scrolled');
     await back();
 
+    await tap(find.text('All items'));
     await tap(find.text('Gmail (family)'));
     await shot('10_login_detail');
-    if (await tap(find.byTooltip('Edit'))) {
+    if (await tap(find.text('Edit'))) {
       await shot('11_item_edit');
       await back();
     }
+    await back();
     await back();
 
     if (await tap(find.text('Insurance'))) {

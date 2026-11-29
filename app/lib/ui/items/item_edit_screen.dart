@@ -219,197 +219,234 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
 
   Future<void> _pickDate(String key) async {
     HapticFeedback.selectionClick();
+    FocusManager.instance.primaryFocus?.unfocus();
     final current = parseFieldDate(_fields[key]!.text) ?? DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: current,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200),
-    );
-    if (picked == null) return;
-    _fields[key]!.text =
-        '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
-    _changed();
-    setState(() {});
-  }
-
-  Widget _fieldInput(FieldSpec f) {
-    final tf = context.tf;
-    final controller = _fields[f.key]!;
-    switch (f.kind) {
-      case FieldKind.date:
-        final date = parseFieldDate(controller.text);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            InkWell(
-              onTap: () => _pickDate(f.key),
-              borderRadius: BorderRadius.circular(14),
-              child: InputDecorator(
-                decoration: InputDecoration(
-                  labelText: f.label,
-                  suffixIcon: controller.text.isEmpty
-                      ? Icon(
-                          CupertinoIcons.calendar,
-                          size: 19,
-                          color: tf.inkSecondary,
-                        )
-                      : IconButton(
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: () => setState(() {
-                            controller.clear();
-                            _dirty = true;
-                          }),
-                        ),
-                ),
-                child: Text(
-                  date == null ? 'Not set' : formatDate(date),
-                  style: TextStyle(
-                    color: date == null ? tf.inkTertiary : tf.inkPrimary,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-            ),
-            if (date != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: SwitchListTile.adaptive(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  dense: true,
-                  value: _reminderFields.contains(f.key),
-                  onChanged: (v) {
-                    HapticFeedback.selectionClick();
-                    setState(() {
-                      v
-                          ? _reminderFields.add(f.key)
-                          : _reminderFields.remove(f.key);
-                      _dirty = true;
-                    });
-                  },
-                  title: Text(
-                    'Remind us 30, 7 and 1 days before',
-                    style: TextStyle(color: tf.inkSecondary, fontSize: 13.5),
-                  ),
-                ),
-              ),
-          ],
-        );
-      case FieldKind.secret:
-        final hidden = _hidden.contains(f.key);
-        final canGenerate = f.key != 'pin';
-        return TextFormField(
-          controller: controller,
-          obscureText: hidden,
-          autocorrect: false,
-          enableSuggestions: false,
-          style: hidden ? null : monoStyle(context, size: 15),
-          onChanged: (_) => _changed(),
-          decoration: InputDecoration(
-            labelText: f.label,
-            suffixIcon: Row(
+    DateTime? picked;
+    if (isApple(context)) {
+      var chosen = current;
+      final done = await showCupertinoModalPopup<bool>(
+        context: context,
+        builder: (context) => Container(
+          color: context.tf.surfaceElevated,
+          child: SafeArea(
+            top: false,
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (canGenerate)
-                  IconButton(
-                    tooltip: 'Generate strong password',
-                    icon: Icon(
-                      CupertinoIcons.sparkles,
-                      size: 19,
-                      color: tf.gold,
+                Row(
+                  children: [
+                    TfNavTextButton(
+                      label: 'Cancel',
+                      onPressed: () => Navigator.pop(context, false),
                     ),
-                    onPressed: () {
-                      HapticFeedback.mediumImpact();
-                      final generated = AppScope.read(context).crypto.passwords
-                          .generate();
-                      controller.text = generated;
-                      setState(() {
-                        _hidden.remove(f.key);
-                        _dirty = true;
-                      });
-                    },
+                    const Spacer(),
+                    TfNavTextButton(
+                      label: 'Done',
+                      bold: true,
+                      onPressed: () => Navigator.pop(context, true),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ),
+                SizedBox(
+                  height: 216,
+                  child: CupertinoDatePicker(
+                    mode: CupertinoDatePickerMode.date,
+                    initialDateTime: current,
+                    minimumYear: 1900,
+                    maximumYear: 2200,
+                    onDateTimeChanged: (d) => chosen = d,
                   ),
-                IconButton(
-                  tooltip: hidden ? 'Show' : 'Hide',
-                  icon: Icon(
-                    hidden
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    setState(
-                      () => hidden ? _hidden.remove(f.key) : _hidden.add(f.key),
-                    );
-                  },
                 ),
               ],
             ),
           ),
-        );
+        ),
+      );
+      if (done == true) picked = chosen;
+    } else {
+      picked = await showDatePicker(
+        context: context,
+        initialDate: current,
+        firstDate: DateTime(1900),
+        lastDate: DateTime(2200),
+      );
+    }
+    if (picked == null) return;
+    _fields[key]!.text = formatFieldDate(picked);
+    _changed();
+    setState(() {});
+  }
+
+  /// One template field as a form row (or rows, for dates with reminders).
+  List<Widget> _fieldRows(FieldSpec f, {required bool last}) {
+    final tf = context.tf;
+    final controller = _fields[f.key]!;
+    final action = last ? TextInputAction.done : TextInputAction.next;
+    switch (f.kind) {
+      case FieldKind.date:
+        final date = parseFieldDate(controller.text);
+        return [
+          InkWell(
+            onTap: () => _pickDate(f.key),
+            child: InputDecorator(
+              decoration: InputDecoration(
+                labelText: f.label,
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                suffixIcon: date == null
+                    ? Icon(CupertinoIcons.calendar, size: 20, color: tf.accent)
+                    : IconButton(
+                        tooltip: 'Clear ${f.label.toLowerCase()}',
+                        icon: Icon(
+                          CupertinoIcons.xmark_circle_fill,
+                          size: 19,
+                          color: tf.inkTertiary,
+                        ),
+                        onPressed: () => setState(() {
+                          controller.clear();
+                          _dirty = true;
+                        }),
+                      ),
+              ),
+              child: Text(
+                date == null ? 'Not set' : formatDate(date),
+                style: context.type.body.copyWith(
+                  color: date == null ? tf.inkTertiary : tf.accent,
+                ),
+              ),
+            ),
+          ),
+          if (date != null)
+            TfRow(
+              leading: TfIconTile(
+                icon: CupertinoIcons.bell_fill,
+                color: TfTint.red(context),
+                size: 26,
+              ),
+              title: 'Remind us',
+              subtitle: '30, 7 and 1 days before',
+              accessory: TfAccessory.none,
+              trailing: Switch.adaptive(
+                value: _reminderFields.contains(f.key),
+                onChanged: (v) {
+                  HapticFeedback.selectionClick();
+                  setState(() {
+                    v
+                        ? _reminderFields.add(f.key)
+                        : _reminderFields.remove(f.key);
+                    _dirty = true;
+                  });
+                },
+              ),
+            ),
+        ];
+      case FieldKind.secret:
+        final hidden = _hidden.contains(f.key);
+        final canGenerate = f.key != 'pin';
+        return [
+          TextFormField(
+            controller: controller,
+            obscureText: hidden,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: action,
+            style: hidden ? null : monoStyle(context, letterSpacing: 0.4),
+            onChanged: (_) => _changed(),
+            decoration: InputDecoration(
+              labelText: f.label,
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (canGenerate)
+                    IconButton(
+                      tooltip: 'Generate strong password',
+                      icon: Icon(
+                        CupertinoIcons.wand_stars,
+                        size: 20,
+                        color: tf.accent,
+                      ),
+                      onPressed: () {
+                        HapticFeedback.mediumImpact();
+                        controller.text = AppScope.read(context)
+                            .crypto
+                            .passwords
+                            .generate();
+                        setState(() {
+                          _hidden.remove(f.key);
+                          _dirty = true;
+                        });
+                      },
+                    ),
+                  IconButton(
+                    tooltip: hidden ? 'Show' : 'Hide',
+                    icon: Icon(
+                      hidden ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
+                      size: 20,
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      setState(
+                        () =>
+                            hidden ? _hidden.remove(f.key) : _hidden.add(f.key),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ];
       case FieldKind.multiline:
-        return TextFormField(
-          controller: controller,
-          minLines: 2,
-          maxLines: 6,
-          textCapitalization: TextCapitalization.sentences,
-          onChanged: (_) => _changed(),
-          decoration: InputDecoration(labelText: f.label),
-        );
+        return [
+          TextFormField(
+            controller: controller,
+            minLines: 1,
+            maxLines: 6,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => _changed(),
+            decoration: InputDecoration(labelText: f.label),
+          ),
+        ];
       case FieldKind.number ||
           FieldKind.phone ||
           FieldKind.url ||
           FieldKind.text:
-        return TextFormField(
-          controller: controller,
-          onChanged: (_) => _changed(),
-          keyboardType: switch (f.kind) {
-            FieldKind.number => const TextInputType.numberWithOptions(
-              decimal: true,
-            ),
-            FieldKind.phone => TextInputType.phone,
-            FieldKind.url => TextInputType.url,
-            _ => TextInputType.text,
-          },
-          inputFormatters: f.kind == FieldKind.number
-              ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))]
-              : null,
-          textCapitalization: f.kind == FieldKind.text
-              ? TextCapitalization.sentences
-              : TextCapitalization.none,
-          decoration: InputDecoration(labelText: f.label),
-        );
-    }
-  }
-
-  Widget _formCard(BuildContext context, List<Widget> children) {
-    final tf = context.tf;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tf.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: tf.hairline),
-        boxShadow: [
-          BoxShadow(
-            color: tf.shadow,
-            blurRadius: 12,
-            offset: const Offset(0, 3),
+        return [
+          TextFormField(
+            controller: controller,
+            onChanged: (_) => _changed(),
+            textInputAction: action,
+            autocorrect: f.kind == FieldKind.text,
+            keyboardType: switch (f.kind) {
+              FieldKind.number => const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              FieldKind.phone => TextInputType.phone,
+              FieldKind.url => TextInputType.url,
+              _ => TextInputType.text,
+            },
+            autofillHints: switch (f.kind) {
+              FieldKind.phone => const [AutofillHints.telephoneNumber],
+              FieldKind.url => const [AutofillHints.url],
+              _ => null,
+            },
+            inputFormatters: f.kind == FieldKind.number
+                ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))]
+                : null,
+            textCapitalization: f.kind == FieldKind.text
+                ? TextCapitalization.sentences
+                : TextCapitalization.none,
+            decoration: InputDecoration(labelText: f.label),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
-    );
+        ];
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final tf = context.tf;
     final readFirst = widget.item.type == 'read_first';
+    final fields = _template.fields;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -417,199 +454,213 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
         final navigator = Navigator.of(context);
         if (await _confirmDiscard()) navigator.pop();
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CategoryBadge(
-                category: _template.category,
-                size: 28,
-                iconSize: 14,
-              ),
-              const SizedBox(width: 9),
-              Flexible(
-                child: Text(
-                  widget.isNew
-                      ? 'New ${_template.label.toLowerCase()}'
-                      : 'Edit',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+      child: Form(
+        key: _form,
+        child: TfPage(
+          title: widget.isNew ? 'New ${_template.label.toLowerCase()}' : 'Edit',
+          largeTitle: false,
+          leading: TfNavTextButton(
+            label: 'Cancel',
+            onPressed: () => Navigator.maybePop(context),
           ),
           actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(74, 38),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 8,
-                  ),
-                ),
-                onPressed: _save,
-                child: const Text('Save'),
-              ),
-            ),
+            TfNavTextButton(label: 'Save', bold: true, onPressed: _save),
           ],
-        ),
-        body: ResponsiveBody(
-          child: Form(
-            key: _form,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 56),
-              children: [
-                _formCard(context, [
-                  TextFormField(
-                    controller: _title,
-                    autofocus: widget.isNew,
-                    textCapitalization: TextCapitalization.sentences,
-                    onChanged: (_) => _changed(),
-                    decoration: InputDecoration(
-                      labelText: 'Title',
-                      hintText: _template.titleHint.isEmpty
-                          ? null
-                          : _template.titleHint,
-                    ),
-                    validator: (v) => (v ?? '').trim().isEmpty && !readFirst
-                        ? 'Give it a title'
-                        : null,
-                  ),
-                  if (readFirst) ...[
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _notes,
-                      minLines: 8,
-                      maxLines: 30,
-                      textCapitalization: TextCapitalization.sentences,
-                      onChanged: (_) => _changed(),
-                      decoration: const InputDecoration(
-                        labelText: 'Your note to the family',
-                        alignLabelWithHint: true,
-                        hintText: 'What should they do first? Who should they call? Where are the important papers?',
-                      ),
-                    ),
-                  ],
-                ]),
-                if (_template.fields.isNotEmpty) ...[
-                  const SectionHeader('Details'),
-                  _formCard(context, [
-                    for (final (i, f) in _template.fields.indexed) ...[
-                      _fieldInput(f),
-                      if (i < _template.fields.length - 1)
-                        const SizedBox(height: 12),
-                    ],
-                  ]),
-                ],
-                const SectionHeader('Your own fields'),
-                _formCard(context, [
-                  for (final (i, c) in _custom.indexed) ...[
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          slivers: [
+            SliverResponsive(
+              maxWidth: 640,
+              sliver: SliverList.list(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                    child: Row(
                       children: [
+                        TemplateBadge(template: _template, size: 44),
+                        const SizedBox(width: 12),
                         Expanded(
-                          flex: 2,
-                          child: TextField(
-                            controller: c.label,
-                            onChanged: (_) => _changed(),
-                            decoration: const InputDecoration(
-                              labelText: 'Label',
-                            ),
+                          child: Text(
+                            _template.label,
+                            style: context.type.title3,
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 3,
-                          child: TextField(
-                            controller: c.value,
-                            obscureText: c.secret,
-                            onChanged: (_) => _changed(),
-                            decoration: const InputDecoration(
-                              labelText: 'Value',
-                            ),
-                          ),
-                        ),
-                        PopupMenuButton<String>(
-                          icon: Icon(
-                            CupertinoIcons.ellipsis_vertical,
-                            size: 18,
-                            color: tf.inkSecondary,
-                          ),
-                          onSelected: (v) => setState(() {
-                            if (v == 'secret') c.secret = !c.secret;
-                            if (v == 'remove') _custom.removeAt(i).dispose();
-                            _dirty = true;
-                          }),
-                          itemBuilder: (_) => [
-                            CheckedPopupMenuItem(
-                              value: 'secret',
-                              checked: c.secret,
-                              child: const Text('Hide value'),
-                            ),
-                            const PopupMenuItem(
-                              value: 'remove',
-                              child: Text('Remove'),
-                            ),
-                          ],
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                  ],
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        setState(() {
+                  ),
+                  TfSection(
+                    topGap: 16,
+                    children: [
+                      TextFormField(
+                        controller: _title,
+                        autofocus: widget.isNew,
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.next,
+                        style: context.type.headline,
+                        onChanged: (_) => _changed(),
+                        decoration: InputDecoration(
+                          labelText: 'Title',
+                          hintText: _template.titleHint.isEmpty
+                              ? null
+                              : _template.titleHint,
+                        ),
+                        validator: (v) => (v ?? '').trim().isEmpty && !readFirst
+                            ? 'Give it a title'
+                            : null,
+                      ),
+                      if (readFirst)
+                        TextFormField(
+                          controller: _notes,
+                          minLines: 8,
+                          maxLines: 30,
+                          textCapitalization: TextCapitalization.sentences,
+                          onChanged: (_) => _changed(),
+                          decoration: const InputDecoration(
+                            labelText: 'Your note to the family',
+                            alignLabelWithHint: true,
+                            hintText:
+                                'What should they do first? Who should they '
+                                'call? Where are the important papers?',
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (fields.isNotEmpty)
+                    TfSection(
+                      header: 'Details',
+                      dividerInset: 16,
+                      children: [
+                        for (final (i, f) in fields.indexed)
+                          ..._fieldRows(f, last: i == fields.length - 1),
+                      ],
+                    ),
+                  TfSection(
+                    header: 'Your own fields',
+                    dividerInset: 16,
+                    children: [
+                      for (final (i, c) in _custom.indexed)
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: TextField(
+                                controller: c.label,
+                                onChanged: (_) => _changed(),
+                                textCapitalization:
+                                    TextCapitalization.sentences,
+                                decoration: const InputDecoration(
+                                  labelText: 'Label',
+                                ),
+                              ),
+                            ),
+                            Container(
+                              width: 0.5,
+                              height: 36,
+                              color: tf.hairline,
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: TextField(
+                                controller: c.value,
+                                obscureText: c.secret,
+                                onChanged: (_) => _changed(),
+                                decoration: const InputDecoration(
+                                  labelText: 'Value',
+                                ),
+                              ),
+                            ),
+                            TfMenuButton(
+                              label: 'Field options',
+                              actions: [
+                                TfMenuAction(
+                                  label: c.secret ? 'Show value' : 'Hide value',
+                                  icon: c.secret
+                                      ? CupertinoIcons.eye
+                                      : CupertinoIcons.eye_slash,
+                                  onPressed: () => setState(() {
+                                    c.secret = !c.secret;
+                                    _dirty = true;
+                                  }),
+                                ),
+                                TfMenuAction(
+                                  label: 'Remove field',
+                                  icon: CupertinoIcons.trash,
+                                  destructive: true,
+                                  onPressed: () => setState(() {
+                                    _custom.removeAt(i).dispose();
+                                    _dirty = true;
+                                  }),
+                                ),
+                              ],
+                              child: Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Icon(
+                                  CupertinoIcons.ellipsis_circle,
+                                  size: 22,
+                                  color: tf.accent,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      TfRow(
+                        leading: Icon(
+                          CupertinoIcons.plus_circle_fill,
+                          size: 24,
+                          color: TfTint.green(context),
+                        ),
+                        title: 'Add a field',
+                        accessory: TfAccessory.none,
+                        onTap: () => setState(() {
                           _custom.add(_CustomDraft('', '', false));
                           _dirty = true;
-                        });
-                      },
-                      icon: const Icon(Icons.add_rounded, size: 19),
-                      label: const Text('Add a field'),
-                    ),
+                        }),
+                      ),
+                    ],
                   ),
-                ]),
-                if (!readFirst) ...[
-                  const SectionHeader('What to do'),
-                  _formCard(context, [
-                    TextFormField(
-                      controller: _whatToDo,
-                      minLines: 2,
-                      maxLines: 8,
-                      textCapitalization: TextCapitalization.sentences,
-                      onChanged: (_) => _changed(),
-                      decoration: const InputDecoration(
-                        hintText: 'Who to call, which helpline, where the original papers are…',
-                      ),
+                  if (!readFirst) ...[
+                    TfSection(
+                      header: 'What to do',
+                      footer:
+                          'What your family should do with this in an '
+                          'emergency: who to call, which helpline, where '
+                          'the original papers are.',
+                      children: [
+                        TextFormField(
+                          controller: _whatToDo,
+                          minLines: 2,
+                          maxLines: 8,
+                          textCapitalization: TextCapitalization.sentences,
+                          onChanged: (_) => _changed(),
+                          decoration: const InputDecoration(
+                            hintText: 'Call the helpline before admission…',
+                          ),
+                        ),
+                      ],
                     ),
-                  ]),
-                  const SectionHeader('Notes'),
-                  _formCard(context, [
-                    TextFormField(
-                      controller: _notes,
-                      minLines: 2,
-                      maxLines: 12,
-                      textCapitalization: TextCapitalization.sentences,
-                      onChanged: (_) => _changed(),
-                      decoration: const InputDecoration(
-                        hintText: 'Additional context or history…',
-                      ),
+                    TfSection(
+                      header: 'Notes',
+                      children: [
+                        TextFormField(
+                          controller: _notes,
+                          minLines: 2,
+                          maxLines: 12,
+                          textCapitalization: TextCapitalization.sentences,
+                          onChanged: (_) => _changed(),
+                          decoration: const InputDecoration(
+                            hintText: 'Anything else worth knowing',
+                          ),
+                        ),
+                      ],
                     ),
-                  ]),
-                ],
-                const SectionHeader('Documents'),
-                if (_attachments.isNotEmpty) ...[
-                  InsetGroup(
-                    dividerIndent: 68,
+                  ],
+                  TfSection(
+                    header: 'Documents',
+                    footer:
+                        'Scans and photos are encrypted on this phone and '
+                        'shared only with your family. Up to 15 MB each.',
                     children: [
                       for (final a in _attachments)
                         AttachmentTile(
                           attachment: a,
-                          grouped: true,
                           onRemove: () {
                             HapticFeedback.lightImpact();
                             setState(() {
@@ -620,58 +671,42 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
                             });
                           },
                         ),
+                      TfRow(
+                        leading: TfIconTile(
+                          icon: CupertinoIcons.doc_text_viewfinder,
+                          color: TfTint.blue(context),
+                        ),
+                        title: 'Scan a document',
+                        tinted: true,
+                        accessory: TfAccessory.none,
+                        onTap: () => _addAttachment('camera'),
+                      ),
+                      TfRow(
+                        leading: TfIconTile(
+                          icon: CupertinoIcons.photo_fill,
+                          color: TfTint.orange(context),
+                        ),
+                        title: 'Choose a photo',
+                        tinted: true,
+                        accessory: TfAccessory.none,
+                        onTap: () => _addAttachment('gallery'),
+                      ),
+                      TfRow(
+                        leading: TfIconTile(
+                          icon: CupertinoIcons.folder_fill,
+                          color: TfTint.teal(context),
+                        ),
+                        title: 'Choose a file',
+                        tinted: true,
+                        accessory: TfAccessory.none,
+                        onTap: () => _addAttachment('file'),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 12),
                 ],
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 12,
-                          ),
-                        ),
-                        onPressed: () => _addAttachment('camera'),
-                        icon: const Icon(CupertinoIcons.camera, size: 17),
-                        label: const Text('Scan'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 12,
-                          ),
-                        ),
-                        onPressed: () => _addAttachment('gallery'),
-                        icon: const Icon(CupertinoIcons.photo, size: 17),
-                        label: const Text('Photo'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 12,
-                          ),
-                        ),
-                        onPressed: () => _addAttachment('file'),
-                        icon: const Icon(CupertinoIcons.paperclip, size: 17),
-                        label: const Text('File'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
