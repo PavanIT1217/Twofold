@@ -1,11 +1,15 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../services/reminders.dart';
 import '../app_scope.dart';
 import '../theme.dart';
+import '../widgets/brand_mark.dart';
 import '../widgets/common.dart';
+import '../widgets/ios_primitives.dart';
 import 'attachment_view.dart';
 import 'item_edit_screen.dart';
 
@@ -17,40 +21,51 @@ class ItemDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final tf = context.tf;
     final item = app.vault?.item(itemId);
     if (item == null || item.deleted) {
       return Scaffold(
         appBar: AppBar(),
-        body: const Center(child: Text('This item was removed.')),
+        body: Center(
+          child: Text(
+            'This item was removed.',
+            style: TextStyle(color: tf.inkSecondary, fontSize: 15),
+          ),
+        ),
       );
     }
     final template = item.template;
     final canEdit = app.vault!.myRole.canEdit;
     final author = app.vault!.roster.members[item.updatedBy]?.name ?? 'someone';
+    final catColors = template.category.colors(Theme.of(context).brightness);
+
+    final populatedFields = [
+      for (final f in template.fields)
+        if ((item.fields[f.key] ?? '').isNotEmpty) f,
+    ];
 
     return Scaffold(
       appBar: AppBar(
         actions: [
           if (canEdit) ...[
-            IconButton(
+            CircleActionButton(
               tooltip: item.pinned ? 'Unpin' : 'Pin to the top',
-              icon: Icon(
-                item.pinned ? Icons.push_pin : Icons.push_pin_outlined,
-              ),
+              icon: item.pinned ? CupertinoIcons.pin_fill : CupertinoIcons.pin,
               onPressed: () =>
                   app.saveItem(item.copyWith(pinned: !item.pinned)),
             ),
-            IconButton(
+            const SizedBox(width: 8),
+            CircleActionButton(
               tooltip: 'Edit',
-              icon: const Icon(Icons.edit_outlined),
+              icon: CupertinoIcons.pencil,
               onPressed: () => Navigator.push(
                 context,
-                MaterialPageRoute<void>(
-                  builder: (_) => ItemEditScreen(item: item, isNew: false),
-                ),
+                appRoute<void>(ItemEditScreen(item: item, isNew: false)),
               ),
             ),
+            const SizedBox(width: 4),
             PopupMenuButton<String>(
+              icon: Icon(CupertinoIcons.ellipsis, color: tf.inkPrimary),
               onSelected: (v) async {
                 if (v == 'trash') {
                   final ok = await confirm(
@@ -58,6 +73,7 @@ class ItemDetailScreen extends StatelessWidget {
                     title: 'Move to trash?',
                     message: 'It stays in the trash for 30 days on every family phone, then it\'s deleted.',
                     action: 'Move to trash',
+                    destructive: true,
                   );
                   if (ok && context.mounted) {
                     await app.trashItem(item.id);
@@ -65,89 +81,164 @@ class ItemDetailScreen extends StatelessWidget {
                   }
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'trash', child: Text('Move to trash')),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'trash',
+                  child: Row(
+                    children: [
+                      Icon(CupertinoIcons.trash, size: 17, color: tf.danger),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Move to trash',
+                        style: TextStyle(
+                          color: tf.danger,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
+            const SizedBox(width: 8),
           ],
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-        children: [
-          Text(
-            '${template.category.emoji}  ${template.label.toUpperCase()}',
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(letterSpacing: 1.2),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            item.title.isEmpty ? template.label : item.title,
-            style: displaySerif(context, size: 30),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Updated ${timeAgo(item.updatedAt)} by $author',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          if (item.whatToDo.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Card(
-              color: Brand.navy,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      body: ResponsiveBody(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 48),
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: catColors.bg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'WHAT TO DO',
-                      style: TextStyle(
-                        color: Brand.gold,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
+                    Icon(template.category.icon, size: 14, color: catColors.fg),
+                    const SizedBox(width: 6),
                     Text(
-                      item.whatToDo,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        height: 1.45,
+                      template.label.toUpperCase(),
+                      style: TextStyle(
+                        color: catColors.fg,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-          ],
-          if (template.fields.any(
-                (f) => (item.fields[f.key] ?? '').isNotEmpty,
-              ) ||
-              item.custom.isNotEmpty) ...[
-            const SectionHeader('Details'),
-            Card(
-              child: Column(
-                children: [
-                  for (final f in template.fields)
-                    if ((item.fields[f.key] ?? '').isNotEmpty)
-                      _FieldRow(
-                        label: f.label,
-                        value: item.fields[f.key]!,
-                        kind: f.kind,
-                        onRenew: canEdit && f.kind == FieldKind.date
-                            ? () async {
-                                await app.renewItemDate(item, f.key);
-                                if (context.mounted) {
-                                  showMessage(
-                                    context,
-                                    '${f.label} moved forward by 1 year.',
-                                  );
-                                }
-                              }
-                            : null,
+            const SizedBox(height: 12),
+            Text(
+              item.title.isEmpty ? template.label : item.title,
+              style: displaySerif(context, size: 32),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Updated ${timeAgo(item.updatedAt)} by $author',
+              style: TextStyle(color: tf.inkSecondary, fontSize: 13),
+            ),
+            if (item.whatToDo.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [tf.heroStart, tf.heroEnd],
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: context.isDark ? 0.35 : 0.15,
                       ),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(21),
+                  child: Stack(
+                    children: [
+                      const Positioned(
+                        top: 0,
+                        right: 0,
+                        child: FoldedCornerAccent(size: 24, color: Brand.gold),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'WHAT TO DO',
+                              style: TextStyle(
+                                color: tf.heroAccent,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.3,
+                                fontSize: 11,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SelectableText(
+                              item.whatToDo,
+                              style: TextStyle(
+                                color: tf.heroFg,
+                                fontSize: 15.5,
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            if (populatedFields.isNotEmpty || item.custom.isNotEmpty) ...[
+              SectionHeader(
+                'Details',
+                trailing: Text(
+                  'Tap any row to copy',
+                  style: TextStyle(fontSize: 11.5, color: tf.inkTertiary),
+                ),
+              ),
+              InsetGroup(
+                dividerIndent: 16,
+                children: [
+                  for (final f in populatedFields)
+                    _FieldRow(
+                      label: f.label,
+                      value: item.fields[f.key]!,
+                      kind: f.kind,
+                      fieldKey: f.key,
+                      onRenew: canEdit && f.kind == FieldKind.date
+                          ? () async {
+                              await app.renewItemDate(item, f.key);
+                              if (context.mounted) {
+                                showMessage(
+                                  context,
+                                  '${f.label} moved forward by 1 year.',
+                                );
+                              }
+                            }
+                          : null,
+                    ),
                   for (final c in item.custom)
                     _FieldRow(
                       label: c.label,
@@ -156,24 +247,82 @@ class ItemDetailScreen extends StatelessWidget {
                     ),
                 ],
               ),
-            ),
+            ],
+            if (item.reminders.isNotEmpty) ...[
+              const SectionHeader('Reminders'),
+              InsetGroup(
+                dividerIndent: 54,
+                children: [
+                  for (final r in item.reminders)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          IconBadge(
+                            icon: CupertinoIcons.bell_fill,
+                            backgroundColor: tf.goldSoft,
+                            iconColor: tf.gold,
+                            size: 32,
+                            iconSize: 15,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              _reminderText(item, r),
+                              style: TextStyle(
+                                color: tf.inkPrimary,
+                                fontSize: 14,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            if (item.notes.isNotEmpty) ...[
+              const SectionHeader('Notes'),
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: tf.surface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: tf.hairline),
+                  boxShadow: [
+                    BoxShadow(
+                      color: tf.shadow,
+                      blurRadius: 12,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: SelectableText(
+                  item.notes,
+                  style: TextStyle(
+                    color: tf.inkPrimary,
+                    fontSize: 15.5,
+                    height: 1.55,
+                  ),
+                ),
+              ),
+            ],
+            if (item.attachments.isNotEmpty) ...[
+              const SectionHeader('Documents'),
+              InsetGroup(
+                dividerIndent: 68,
+                children: [
+                  for (final a in item.attachments)
+                    AttachmentTile(attachment: a, grouped: true),
+                ],
+              ),
+            ],
           ],
-          if (item.reminders.isNotEmpty) ...[
-            const SectionHeader('Reminders'),
-            for (final r in item.reminders) Text('• ${_reminderText(item, r)}'),
-          ],
-          if (item.notes.isNotEmpty) ...[
-            const SectionHeader('Notes'),
-            SelectableText(
-              item.notes,
-              style: const TextStyle(fontSize: 16, height: 1.5),
-            ),
-          ],
-          if (item.attachments.isNotEmpty) ...[
-            const SectionHeader('Documents'),
-            for (final a in item.attachments) AttachmentTile(attachment: a),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -198,12 +347,14 @@ class _FieldRow extends StatefulWidget {
     required this.label,
     required this.value,
     required this.kind,
+    this.fieldKey,
     this.onRenew,
   });
 
   final String label;
   final String value;
   final FieldKind kind;
+  final String? fieldKey;
   final Future<void> Function()? onRenew;
 
   @override
@@ -243,8 +394,27 @@ class _FieldRowState extends State<_FieldRow> {
     return !date.isAfter(start.add(const Duration(days: 45)));
   }
 
+  bool get _useMonospace =>
+      (widget.kind == FieldKind.secret && _revealed) ||
+      widget.kind == FieldKind.number ||
+      widget.kind == FieldKind.phone ||
+      (widget.fieldKey != null &&
+          (widget.fieldKey!.contains('no') ||
+              widget.fieldKey == 'ifsc' ||
+              widget.fieldKey == 'number' ||
+              widget.fieldKey == 'registration'));
+
+  void _copy(BuildContext context, bool secret) {
+    AppScope.read(context).clipboard.copy(widget.value, sensitive: secret);
+    showMessage(
+      context,
+      secret ? 'Copied. The clipboard clears in 30 seconds.' : 'Copied.',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tf = context.tf;
     final secret = widget.kind == FieldKind.secret;
     final actionUri = _actionUri();
     final shown = switch (widget.kind) {
@@ -255,78 +425,159 @@ class _FieldRowState extends State<_FieldRow> {
             : formatDate(parseFieldDate(widget.value)!),
       _ => widget.value,
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ListTile(
-          title: Text(
-            widget.label,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          subtitle: Text(
-            shown,
-            style: TextStyle(
-              fontSize: 16,
-              color: Theme.of(context).colorScheme.onSurface,
-              fontFamily: secret && _revealed ? 'monospace' : null,
+
+    return InkWell(
+      onTap: () => _copy(context, secret),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.label,
+                        style: TextStyle(
+                          color: tf.inkSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        shown,
+                        style: _useMonospace
+                            ? monoStyle(
+                                context,
+                                size: 15.5,
+                                color: tf.inkPrimary,
+                                weight: FontWeight.w500,
+                              )
+                            : TextStyle(
+                                fontSize: 15.5,
+                                color: tf.inkPrimary,
+                                fontWeight: FontWeight.w500,
+                                height: 1.35,
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (actionUri != null)
+                      _CompactFieldAction(
+                        tooltip: widget.kind == FieldKind.phone
+                            ? 'Call'
+                            : 'Open',
+                        icon: widget.kind == FieldKind.phone
+                            ? CupertinoIcons.phone_fill
+                            : CupertinoIcons.arrow_up_right,
+                        accent: true,
+                        onPressed: () => openExternalUri(context, actionUri),
+                      ),
+                    if (secret)
+                      _CompactFieldAction(
+                        tooltip: _revealed ? 'Hide' : 'Show',
+                        icon: _revealed
+                            ? CupertinoIcons.eye_slash
+                            : CupertinoIcons.eye,
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _revealed = !_revealed);
+                        },
+                      ),
+                    _CompactFieldAction(
+                      tooltip: 'Copy',
+                      icon: CupertinoIcons.doc_on_doc,
+                      onPressed: () => _copy(context, secret),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (actionUri != null)
-                IconButton(
-                  tooltip: widget.kind == FieldKind.phone ? 'Call' : 'Open',
-                  icon: Icon(
-                    widget.kind == FieldKind.phone
-                        ? Icons.call_outlined
-                        : Icons.open_in_new,
-                  ),
-                  onPressed: () => openExternalUri(context, actionUri),
+            if (_canOfferRenew) ...[
+              const SizedBox(height: 10),
+              ActionChip(
+                avatar: Icon(
+                  CupertinoIcons.arrow_2_circlepath,
+                  size: 16,
+                  color: tf.ok,
                 ),
-              if (secret)
-                IconButton(
-                  tooltip: _revealed ? 'Hide' : 'Show',
-                  icon: Icon(
-                    _revealed
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                  ),
-                  onPressed: () => setState(() => _revealed = !_revealed),
+                backgroundColor: tf.okSoft,
+                side: BorderSide(color: tf.ok.withValues(alpha: 0.3)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
                 ),
-              IconButton(
-                tooltip: 'Copy',
-                icon: const Icon(Icons.copy_outlined),
-                onPressed: () {
-                  AppScope.read(context).clipboard
-                      .copy(widget.value, sensitive: secret);
-                  showMessage(
-                    context,
-                    secret
-                        ? 'Copied. The clipboard clears in 30 seconds.'
-                        : 'Copied.',
-                  );
+                label: Text(
+                  'Mark renewed (+1 yr)',
+                  style: TextStyle(
+                    color: tf.ok,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onPressed: () async {
+                  HapticFeedback.mediumImpact();
+                  try {
+                    await widget.onRenew!();
+                  } on Object catch (e) {
+                    if (context.mounted) showError(context, e);
+                  }
                 },
               ),
             ],
-          ),
+          ],
         ),
-        if (_canOfferRenew)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: ActionChip(
-              avatar: const Icon(Icons.event_repeat, size: 18),
-              label: const Text('Mark renewed (+1 yr)'),
-              onPressed: () async {
-                try {
-                  await widget.onRenew!();
-                } on Object catch (e) {
-                  if (context.mounted) showError(context, e);
-                }
-              },
+      ),
+    );
+  }
+}
+
+class _CompactFieldAction extends StatelessWidget {
+  const _CompactFieldAction({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.accent = false,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return Tooltip(
+      message: tooltip,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 4),
+        child: Material(
+          color: accent ? tf.accentSoft : tf.surfaceSubtle,
+          borderRadius: BorderRadius.circular(10),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: SizedBox(
+              width: 34,
+              height: 34,
+              child: Icon(
+                icon,
+                size: 16,
+                color: accent ? tf.accent : tf.inkSecondary,
+              ),
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

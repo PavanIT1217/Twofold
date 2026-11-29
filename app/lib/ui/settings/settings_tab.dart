@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../app/app_controller.dart';
@@ -7,6 +9,7 @@ import '../app_scope.dart';
 import '../onboarding/recovery_kit_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/ios_primitives.dart';
 import 'trash_screen.dart';
 
 class SettingsTab extends StatelessWidget {
@@ -23,221 +26,303 @@ class SettingsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final vault = app.vault!;
+    final tf = context.tf;
+    final vault = app.vault;
+    if (vault == null) return const SizedBox.shrink();
     final s = app.settings;
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Settings', style: displaySerif(context, size: 26)),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
-        children: [
-          const SectionHeader('Security'),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.timer_outlined),
-                  title: const Text('Lock when I leave the app'),
-                  subtitle: Text(
-                    _lockChoices[s.autoLockSeconds] ??
-                        '${s.autoLockSeconds} seconds',
+      body: SafeArea(
+        bottom: false,
+        child: ResponsiveBody(
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Settings', style: displaySerif(context, size: 30)),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${app.myName} · ${vault.roster.vaultName}',
+                        style: TextStyle(color: tf.inkSecondary, fontSize: 13),
+                      ),
+                    ],
                   ),
-                  onTap: () => _pickAutoLock(context),
                 ),
-                FutureBuilder<bool>(
-                  future: app.biometricsAvailable(),
-                  builder: (context, snap) => SwitchListTile(
-                    secondary: const Icon(Icons.fingerprint),
-                    title: const Text('Unlock with fingerprint or face'),
-                    subtitle: Text(
-                      snap.data == false
-                          ? 'Not set up on this phone'
-                          : 'Your master password still works too',
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 116),
+                sliver: SliverList.list(
+                  children: [
+                    // Vault Protection Summary Card
+                    _VaultHealthCard(
+                      biometricsOn: s.biometrics,
+                      backupOn: s.driveBackup,
+                      autoLockLabel:
+                          _lockChoices[s.autoLockSeconds] ??
+                          '${s.autoLockSeconds}s',
                     ),
-                    value: s.biometrics,
-                    onChanged: snap.data == true
-                        ? (on) async {
+                    const SectionHeader('Security'),
+                    InsetGroup(
+                      dividerIndent: 60,
+                      children: [
+                        _SettingsRow(
+                          icon: CupertinoIcons.timer,
+                          iconBg: tf.accentSoft,
+                          iconFg: tf.accent,
+                          title: 'Lock when I leave the app',
+                          subtitle:
+                              _lockChoices[s.autoLockSeconds] ??
+                              '${s.autoLockSeconds} seconds',
+                          onTap: () => _pickAutoLock(context),
+                        ),
+                        FutureBuilder<bool>(
+                          future: app.biometricsAvailable(),
+                          builder: (context, snap) => SwitchListTile.adaptive(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 4,
+                            ),
+                            secondary: IconBadge(
+                              icon: CupertinoIcons.viewfinder,
+                              backgroundColor: tf.okSoft,
+                              iconColor: tf.ok,
+                              size: 32,
+                              iconSize: 16,
+                            ),
+                            title: const Text(
+                              'Unlock with fingerprint or face',
+                            ),
+                            subtitle: Text(
+                              snap.data == false
+                                  ? 'Not set up on this phone'
+                                  : 'Your master password still works too',
+                            ),
+                            value: s.biometrics,
+                            onChanged: snap.data == true
+                                ? (on) async {
+                                    HapticFeedback.selectionClick();
+                                    try {
+                                      await app.setBiometrics(on);
+                                    } on Object catch (e) {
+                                      if (context.mounted) {
+                                        showError(context, e);
+                                      }
+                                    }
+                                  }
+                                : null,
+                          ),
+                        ),
+                        _SettingsRow(
+                          icon: Icons.password_rounded,
+                          iconBg: tf.goldSoft,
+                          iconFg: tf.gold,
+                          title: 'Change master password',
+                          onTap: () => _changePassword(context),
+                        ),
+                        _SettingsRow(
+                          icon: CupertinoIcons.doc_text_fill,
+                          iconBg: tf.goldSoft,
+                          iconFg: tf.gold,
+                          title: 'Make a new recovery kit',
+                          subtitle: 'Your old printed kit stops working',
+                          onTap: () => _newRecoveryKit(context),
+                        ),
+                        _SettingsRow(
+                          icon: CupertinoIcons.checkmark_shield_fill,
+                          iconBg: tf.okSoft,
+                          iconFg: tf.ok,
+                          title: 'Test my recovery key',
+                          subtitle: 'Check that your printed kit still works',
+                          onTap: () => _testRecoveryKey(context),
+                        ),
+                      ],
+                    ),
+                    const SectionHeader('Backup'),
+                    InsetGroup(
+                      dividerIndent: 60,
+                      children: [
+                        SwitchListTile.adaptive(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 4,
+                          ),
+                          secondary: IconBadge(
+                            icon: CupertinoIcons.cloud_fill,
+                            backgroundColor: tf.accentSoft,
+                            iconColor: tf.accent,
+                            size: 32,
+                            iconSize: 16,
+                          ),
+                          title: const Text('Back up to my Google Drive'),
+                          subtitle: Text(
+                            s.driveBackup
+                                ? (s.lastBackupAt == null
+                                      ? 'Not backed up yet'
+                                      : 'Last backup ${timeAgo(s.lastBackupAt!)}')
+                                : 'Encrypted, in a private app folder only Twofold can see',
+                          ),
+                          value: s.driveBackup,
+                          onChanged: (on) async {
+                            HapticFeedback.selectionClick();
                             try {
-                              await app.setBiometrics(on);
+                              await app.setDriveBackup(on);
                             } on Object catch (e) {
                               if (context.mounted) showError(context, e);
                             }
-                          }
-                        : null,
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.password),
-                  title: const Text('Change master password'),
-                  onTap: () => _changePassword(context),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.key_outlined),
-                  title: const Text('Make a new recovery kit'),
-                  subtitle: const Text('Your old printed kit stops working'),
-                  onTap: () => _newRecoveryKit(context),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.verified_user_outlined),
-                  title: const Text('Test my recovery key'),
-                  subtitle: const Text(
-                    'Check that your printed kit still works',
-                  ),
-                  onTap: () => _testRecoveryKey(context),
-                ),
-              ],
-            ),
-          ),
-          const SectionHeader('Backup'),
-          Card(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  secondary: const Icon(Icons.cloud_outlined),
-                  title: const Text('Back up to my Google Drive'),
-                  subtitle: Text(
-                    s.driveBackup
-                        ? (s.lastBackupAt == null
-                              ? 'Not backed up yet'
-                              : 'Last backup ${timeAgo(s.lastBackupAt!)}')
-                        : 'Encrypted, in a private app folder only Twofold can see',
-                  ),
-                  value: s.driveBackup,
-                  onChanged: (on) async {
-                    try {
-                      await app.setDriveBackup(on);
-                    } on Object catch (e) {
-                      if (context.mounted) showError(context, e);
-                    }
-                  },
-                ),
-                if (s.driveBackup)
-                  ListTile(
-                    leading: app.backingUp
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.backup_outlined),
-                    title: const Text('Back up now'),
-                    subtitle: app.lastBackupError == null
-                        ? null
-                        : Text(
-                            app.lastBackupError!,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
+                          },
+                        ),
+                        if (s.driveBackup)
+                          _SettingsRow(
+                            icon: CupertinoIcons.cloud_upload,
+                            iconBg: tf.okSoft,
+                            iconFg: tf.ok,
+                            busy: app.backingUp,
+                            title: 'Back up now',
+                            subtitle: app.lastBackupError,
+                            subtitleIsError: app.lastBackupError != null,
+                            onTap: app.backingUp ? null : () => app.backupNow(),
+                          ),
+                        _SettingsRow(
+                          icon: CupertinoIcons.folder_fill,
+                          iconBg: tf.surfaceSubtle,
+                          iconFg: tf.inkPrimary,
+                          title: 'Save a backup file',
+                          subtitle: 'Encrypted. Save to iCloud Drive, Files, or a USB drive.',
+                          onTap: () => _exportBackup(context),
+                        ),
+                      ],
+                    ),
+                    const SectionHeader('Vault'),
+                    InsetGroup(
+                      dividerIndent: 60,
+                      children: [
+                        if (vault.myRole == Role.owner)
+                          _SettingsRow(
+                            icon: CupertinoIcons.pencil,
+                            iconBg: tf.accentSoft,
+                            iconFg: tf.accent,
+                            title: 'Rename vault',
+                            subtitle: vault.roster.vaultName,
+                            onTap: () => _rename(context),
+                          ),
+                        _SettingsRow(
+                          icon: CupertinoIcons.trash,
+                          iconBg: tf.dangerSoft,
+                          iconFg: tf.danger,
+                          title: 'Trash',
+                          subtitle:
+                              '${vault.trash.length} ${vault.trash.length == 1 ? 'item' : 'items'} · emptied after 30 days',
+                          onTap: () => Navigator.push(
+                            context,
+                            appRoute<void>(const TrashScreen()),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SectionHeader('About'),
+                    InsetGroup(
+                      dividerIndent: 60,
+                      children: [
+                        _SettingsRow(
+                          icon: CupertinoIcons.globe,
+                          iconBg: tf.surfaceSubtle,
+                          iconFg: tf.inkPrimary,
+                          title: 'twofold.webappslab.com',
+                          subtitle: 'How Twofold works and security model',
+                          external: true,
+                          onTap: () => openExternalUri(
+                            context,
+                            Uri.parse('https://twofold.webappslab.com'),
+                          ),
+                        ),
+                        _SettingsRow(
+                          icon: CupertinoIcons.hand_raised_fill,
+                          iconBg: tf.surfaceSubtle,
+                          iconFg: tf.inkPrimary,
+                          title: 'Privacy policy',
+                          external: true,
+                          onTap: () => openExternalUri(
+                            context,
+                            Uri.parse(
+                              'https://twofold.webappslab.com/privacy.html',
                             ),
                           ),
-                    onTap: app.backingUp ? null : () => app.backupNow(),
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.save_alt),
-                  title: const Text('Save a backup file'),
-                  subtitle: const Text(
-                    'Encrypted. Keep it somewhere safe, like a USB drive.',
-                  ),
-                  onTap: () => _exportBackup(context),
-                ),
-              ],
-            ),
-          ),
-          const SectionHeader('Vault'),
-          Card(
-            child: Column(
-              children: [
-                if (vault.myRole == Role.owner)
-                  ListTile(
-                    leading: const Icon(Icons.drive_file_rename_outline),
-                    title: const Text('Rename vault'),
-                    subtitle: Text(vault.roster.vaultName),
-                    onTap: () => _rename(context),
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.delete_outline),
-                  title: const Text('Trash'),
-                  subtitle: Text(
-                    '${vault.trash.length} ${vault.trash.length == 1 ? 'item' : 'items'} · emptied after 30 days',
-                  ),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const TrashScreen(),
+                        ),
+                        _SettingsRow(
+                          icon: CupertinoIcons.question_circle_fill,
+                          iconBg: tf.surfaceSubtle,
+                          iconFg: tf.inkPrimary,
+                          title: 'Support & FAQ',
+                          external: true,
+                          onTap: () => openExternalUri(
+                            context,
+                            Uri.parse(
+                              'https://twofold.webappslab.com/support.html',
+                            ),
+                          ),
+                        ),
+                        _SettingsRow(
+                          icon: CupertinoIcons.doc_on_clipboard,
+                          iconBg: tf.surfaceSubtle,
+                          iconFg: tf.inkPrimary,
+                          title: 'Copy diagnostics',
+                          subtitle: 'Sanitized status for support — no vault data or keys',
+                          onTap: () async {
+                            await app.clipboard.copy(app.diagnosticReport());
+                            if (context.mounted) {
+                              showMessage(
+                                context,
+                                'Copied sanitized diagnostics (no vault data or keys).',
+                              );
+                            }
+                          },
+                        ),
+                        _SettingsRow(
+                          icon: CupertinoIcons.doc_plaintext,
+                          iconBg: tf.surfaceSubtle,
+                          iconFg: tf.inkPrimary,
+                          title: 'Open-source licences',
+                          onTap: () => showLicensePage(
+                            context: context,
+                            applicationName: 'Twofold',
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    const SizedBox(height: 24),
+                    InsetGroup(
+                      children: [
+                        InkWell(
+                          onTap: () => _deleteEverything(context),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 15,
+                            ),
+                            child: Center(
+                              child: Text(
+                                'Remove Twofold from this phone',
+                                style: TextStyle(
+                                  color: tf.danger,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SectionHeader('About'),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.public),
-                  title: const Text('twofold.webappslab.com'),
-                  subtitle: const Text('How Twofold works and security model'),
-                  trailing: const Icon(Icons.open_in_new, size: 18),
-                  onTap: () => openExternalUri(
-                    context,
-                    Uri.parse('https://twofold.webappslab.com'),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.privacy_tip_outlined),
-                  title: const Text('Privacy policy'),
-                  trailing: const Icon(Icons.open_in_new, size: 18),
-                  onTap: () => openExternalUri(
-                    context,
-                    Uri.parse('https://twofold.webappslab.com/privacy.html'),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.help_outline),
-                  title: const Text('Support & FAQ'),
-                  trailing: const Icon(Icons.open_in_new, size: 18),
-                  onTap: () => openExternalUri(
-                    context,
-                    Uri.parse('https://twofold.webappslab.com/support.html'),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.bug_report_outlined),
-                  title: const Text('Copy diagnostics'),
-                  subtitle: const Text(
-                    'Sanitized status for support — no vault data or keys',
-                  ),
-                  onTap: () async {
-                    await app.clipboard.copy(app.diagnosticReport());
-                    if (context.mounted) {
-                      showMessage(
-                        context,
-                        'Copied sanitized diagnostics (no vault data or keys).',
-                      );
-                    }
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.description_outlined),
-                  title: const Text('Open-source licences'),
-                  onTap: () => showLicensePage(
-                    context: context,
-                    applicationName: 'Twofold',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () => _deleteEverything(context),
-            child: const Text('Remove Twofold from this phone'),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -290,9 +375,7 @@ class SettingsTab extends StatelessWidget {
     if (context.mounted) {
       await Navigator.push(
         context,
-        MaterialPageRoute<void>(
-          builder: (_) => RecoveryKitScreen(firstTime: false, recoveryKey: key),
-        ),
+        appRoute<void>(RecoveryKitScreen(firstTime: false, recoveryKey: key)),
       );
     }
   }
@@ -353,6 +436,202 @@ class SettingsTab extends StatelessWidget {
   }
 }
 
+class _VaultHealthCard extends StatelessWidget {
+  const _VaultHealthCard({
+    required this.biometricsOn,
+    required this.backupOn,
+    required this.autoLockLabel,
+  });
+
+  final bool biometricsOn;
+  final bool backupOn;
+  final String autoLockLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tf.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: tf.hairline),
+        boxShadow: [
+          BoxShadow(
+            color: tf.shadow,
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IconBadge(
+                icon: CupertinoIcons.lock_shield_fill,
+                backgroundColor: tf.okSoft,
+                iconColor: tf.ok,
+                size: 36,
+                iconSize: 18,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Vault protection',
+                      style: TextStyle(
+                        color: tf.inkPrimary,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      'Argon2id · X25519 · XChaCha20-Poly1305',
+                      style: monoStyle(
+                        context,
+                        size: 11,
+                        color: tf.inkSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              StatusPill(
+                label: 'Auto-lock: $autoLockLabel',
+                color: tf.ok,
+                backgroundColor: tf.okSoft,
+              ),
+              StatusPill(
+                label: biometricsOn ? 'Biometrics on' : 'Password unlock',
+                color: biometricsOn ? tf.ok : tf.inkSecondary,
+                backgroundColor: biometricsOn ? tf.okSoft : tf.surfaceSubtle,
+              ),
+              StatusPill(
+                label: backupOn ? 'Drive backup on' : 'Local only',
+                color: backupOn ? tf.ok : tf.gold,
+                backgroundColor: backupOn ? tf.okSoft : tf.goldSoft,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({
+    required this.icon,
+    required this.iconBg,
+    required this.iconFg,
+    required this.title,
+    this.subtitle,
+    this.subtitleIsError = false,
+    this.external = false,
+    this.busy = false,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconBg;
+  final Color iconFg;
+  final String title;
+  final String? subtitle;
+  final bool subtitleIsError;
+  final bool external;
+  final bool busy;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return InkWell(
+      onTap: onTap == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              onTap!();
+            },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            busy
+                ? SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: tf.accent,
+                        ),
+                      ),
+                    ),
+                  )
+                : IconBadge(
+                    icon: icon,
+                    backgroundColor: iconBg,
+                    iconColor: iconFg,
+                    size: 32,
+                    iconSize: 16,
+                  ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: tf.inkPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.1,
+                    ),
+                  ),
+                  if (subtitle != null && subtitle!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      style: TextStyle(
+                        color: subtitleIsError ? tf.danger : tf.inkSecondary,
+                        fontSize: 12.5,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              external
+                  ? CupertinoIcons.arrow_up_right
+                  : CupertinoIcons.chevron_right,
+              size: 16,
+              color: tf.inkTertiary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ChangePasswordDialog extends StatefulWidget {
   const _ChangePasswordDialog({required this.app});
 
@@ -377,67 +656,71 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Change master password'),
-    content: Form(
-      key: _form,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PasswordField(controller: _current, label: 'Current password'),
-          const SizedBox(height: 12),
-          PasswordField(
-            controller: _next,
-            label: 'New password',
-            validator: validateNewPassword,
-          ),
-          PasswordStrengthBar(controller: _next),
-          if (_error != null) ...[
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return AlertDialog(
+      title: const Text('Change master password'),
+      content: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PasswordField(controller: _current, label: 'Current password'),
             const SizedBox(height: 12),
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            PasswordField(
+              controller: _next,
+              label: 'New password',
+              validator: validateNewPassword,
             ),
+            PasswordStrengthBar(controller: _next),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: TextStyle(color: tf.danger)),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: _busy ? null : () => Navigator.pop(context, false),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: _busy
-            ? null
-            : () async {
-                if (!_form.currentState!.validate()) return;
-                setState(() {
-                  _busy = true;
-                  _error = null;
-                });
-                try {
-                  await widget.app.changePassword(_current.text, _next.text);
-                  if (context.mounted) Navigator.pop(context, true);
-                } on Object catch (e) {
-                  if (mounted) {
-                    setState(() {
-                      _busy = false;
-                      _error = formatError(e);
-                    });
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
+          onPressed: _busy
+              ? null
+              : () async {
+                  if (!_form.currentState!.validate()) return;
+                  setState(() {
+                    _busy = true;
+                    _error = null;
+                  });
+                  try {
+                    await widget.app.changePassword(_current.text, _next.text);
+                    if (context.mounted) Navigator.pop(context, true);
+                  } on Object catch (e) {
+                    if (mounted) {
+                      setState(() {
+                        _busy = false;
+                        _error = formatError(e);
+                      });
+                    }
                   }
-                }
-              },
-        child: _busy
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Text('Change'),
-      ),
-    ],
-  );
+                },
+          child: _busy
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: tf.accentFg,
+                  ),
+                )
+              : const Text('Change'),
+        ),
+      ],
+    );
+  }
 }
 
 class _RenameVaultDialog extends StatefulWidget {
@@ -470,6 +753,7 @@ class _RenameVaultDialogState extends State<_RenameVaultDialog> {
         child: const Text('Cancel'),
       ),
       FilledButton(
+        style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
         onPressed: () => Navigator.pop(context, _controller.text.trim()),
         child: const Text('Save'),
       ),
@@ -498,64 +782,69 @@ class _TestRecoveryKeyDialogState extends State<_TestRecoveryKeyDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Test recovery key'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Enter the key from your printed kit to verify it unlocks this phone.',
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _controller,
-          autofocus: true,
-          autocorrect: false,
-          textCapitalization: TextCapitalization.characters,
-          minLines: 2,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Recovery key',
-            helperText: 'Dashes and spaces are optional.',
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return AlertDialog(
+      title: const Text('Test recovery key'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Enter the key from your printed kit to verify it unlocks this phone.',
           ),
-        ),
-        if (_feedback != null) ...[
           const SizedBox(height: 12),
-          Text(
-            _feedback!,
-            style: TextStyle(
-              color: _ok
-                  ? Colors.green.shade700
-                  : Theme.of(context).colorScheme.error,
-              fontWeight: FontWeight.w600,
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            autocorrect: false,
+            textCapitalization: TextCapitalization.characters,
+            minLines: 2,
+            maxLines: 3,
+            style: monoStyle(context, size: 15, weight: FontWeight.w600),
+            decoration: const InputDecoration(
+              labelText: 'Recovery key',
+              helperText: 'Dashes and spaces are optional.',
             ),
           ),
+          if (_feedback != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _feedback!,
+              style: TextStyle(
+                color: _ok ? tf.ok : tf.danger,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
+          onPressed: () {
+            try {
+              widget.app.verifyRecoveryKey(_controller.text);
+              HapticFeedback.mediumImpact();
+              setState(() {
+                _ok = true;
+                _feedback = 'Your recovery key works.';
+              });
+            } on Object catch (e) {
+              HapticFeedback.heavyImpact();
+              setState(() {
+                _ok = false;
+                _feedback = formatError(e);
+              });
+            }
+          },
+          child: const Text('Verify'),
+        ),
       ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Close'),
-      ),
-      FilledButton(
-        onPressed: () {
-          try {
-            widget.app.verifyRecoveryKey(_controller.text);
-            setState(() {
-              _ok = true;
-              _feedback = 'Your recovery key works.';
-            });
-          } on Object catch (e) {
-            setState(() {
-              _ok = false;
-              _feedback = formatError(e);
-            });
-          }
-        },
-        child: const Text('Verify'),
-      ),
-    ],
-  );
+    );
+  }
 }
