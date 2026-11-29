@@ -5,6 +5,8 @@
 //   flutter drive --driver=test_driver/integration_test.dart \
 //     --target=integration_test/screenshot_tour_test.dart -d <device>
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,9 +15,11 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:twofold/app/app_controller.dart';
 import 'package:twofold/core/crypto/twofold_crypto.dart';
+import 'package:twofold/data/models.dart';
 import 'package:twofold/data/vault_store.dart';
 import 'package:twofold/main.dart';
 import 'package:twofold/services/reminders.dart';
+import 'package:twofold/sync/pairing.dart';
 
 class _SilentReminders extends ReminderScheduler {
   @override
@@ -221,6 +225,21 @@ void main() {
     ];
     for (final s in seeds) {
       await c.saveItem(s);
+    }
+    if (const bool.fromEnvironment('STORE')) {
+      // A second family phone, so store shots show a real family. Any 32
+      // bytes are a valid X25519 public key.
+      final rnd = Random.secure();
+      await c.addMember(
+        PairingCode(
+          memberId: 'store-priya',
+          name: 'Priya',
+          publicKey: Uint8List.fromList(
+            List.generate(32, (_) => rnd.nextInt(256)),
+          ),
+        ),
+        Role.editor,
+      );
     }
     await settle(1200);
     await shot('05_vault');

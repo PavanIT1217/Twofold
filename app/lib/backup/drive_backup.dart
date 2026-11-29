@@ -42,6 +42,9 @@ class DriveBackup {
   /// The Google OAuth "web" client id, passed at build time with
   /// `--dart-define=GOOGLE_SERVER_CLIENT_ID=...`. Android needs it to issue
   /// tokens; see the README.
+  /// Whether this build has a Google OAuth client, so Drive backup can work.
+  static bool get configured => _serverClientId.isNotEmpty;
+
   static const _serverClientId = String.fromEnvironment(
     'GOOGLE_SERVER_CLIENT_ID',
   );
