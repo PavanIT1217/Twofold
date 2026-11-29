@@ -23,11 +23,16 @@ class _UnlockScreenState extends State<UnlockScreen> {
   final _password = TextEditingController();
   final _recovery = TextEditingController();
   bool _useRecovery = false;
+  String? _biometricName;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _tryBiometrics());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final name = await AppScope.read(context).biometricName();
+      if (mounted) setState(() => _biometricName = name);
+      await _tryBiometrics();
+    });
   }
 
   @override
@@ -82,132 +87,107 @@ class _UnlockScreenState extends State<UnlockScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final tf = context.tf;
-    final biometricLabel = _isApplePlatform
-        ? 'Unlock with Face ID / Touch ID'
-        : 'Use fingerprint or face';
+    final biometric =
+        _biometricName ?? (_isApplePlatform ? 'Face ID' : 'fingerprint');
 
     return Scaffold(
       body: SafeArea(
-        child: ResponsiveBody(
-          maxWidth: 460,
-          child: Center(
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-              children: [
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: tf.gold.withValues(alpha: 0.35),
-                        width: 1.2,
-                      ),
-                    ),
-                    child: const TwofoldEmblem(size: 64),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(0, 24, 0, 32),
+            child: ResponsiveBody(
+              maxWidth: 460,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(child: TwofoldEmblem(size: 76)),
+                  const SizedBox(height: 22),
+                  Text(
+                    'Welcome back, ${app.myName}',
+                    textAlign: TextAlign.center,
+                    style: displaySerif(context, size: 30),
                   ),
-                ),
-                const SizedBox(height: 18),
-                Center(
-                  child: StatusPill(
-                    label: 'Encrypted on this device',
-                    color: tf.ok,
-                    backgroundColor: tf.okSoft,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Welcome back, ${app.myName}',
-                  style: displaySerif(context, size: 30),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _useRecovery
-                      ? 'Enter the recovery key from your printed kit'
-                      : 'Your family vault is locked',
-                  style: TextStyle(color: tf.inkSecondary, fontSize: 14),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 28),
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: tf.surface,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: tf.hairline),
-                    boxShadow: [
-                      BoxShadow(
-                        color: tf.shadow,
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(CupertinoIcons.lock_fill, size: 13, color: tf.ok),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          _useRecovery
+                              ? 'Enter the key from your printed kit'
+                              : 'Your family vault is locked',
+                          textAlign: TextAlign.center,
+                          style: context.type.subheadSecondary,
+                        ),
                       ),
                     ],
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  TfSection(
+                    topGap: 26,
+                    footer: _useRecovery
+                        ? 'From your printed recovery kit. Dashes and spaces '
+                              'are optional.'
+                        : null,
                     children: [
                       if (_useRecovery)
                         TextField(
                           controller: _recovery,
                           autofocus: true,
                           autocorrect: false,
+                          enableSuggestions: false,
                           textCapitalization: TextCapitalization.characters,
                           maxLines: 3,
                           minLines: 2,
-                          style: monoStyle(
-                            context,
-                            size: 16,
-                            weight: FontWeight.w600,
-                            letterSpacing: 1.2,
-                          ),
+                          style: monoStyle(context, size: 17),
                           decoration: const InputDecoration(
                             labelText: 'Recovery key',
-                            helperText: 'From your printed recovery kit. Dashes and spaces are optional.',
                           ),
                         )
                       else
                         PasswordField(
                           controller: _password,
                           autofocus: !app.settings.biometrics,
+                          textInputAction: TextInputAction.go,
                           onSubmitted: (_) => _unlock(),
                         ),
-                      const SizedBox(height: 16),
-                      BusyButton(
-                        label: 'Unlock',
-                        icon: CupertinoIcons.lock_open_fill,
-                        onPressed: _unlock,
-                      ),
-                      if (app.settings.biometrics && !_useRecovery) ...[
-                        const SizedBox(height: 10),
-                        OutlinedButton.icon(
-                          onPressed: _tryBiometrics,
-                          icon: Icon(
-                            _isApplePlatform
-                                ? CupertinoIcons.viewfinder
-                                : Icons.fingerprint,
-                            size: 20,
-                          ),
-                          label: Text(biometricLabel),
-                        ),
-                      ],
                     ],
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _useRecovery = !_useRecovery);
-                  },
-                  child: Text(
-                    _useRecovery
-                        ? 'Use master password instead'
-                        : 'Forgot password? Use recovery key',
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                    child: BusyButton(label: 'Unlock', onPressed: _unlock),
                   ),
-                ),
-              ],
+                  if (app.settings.biometrics && !_useRecovery)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                      child: OutlinedButton.icon(
+                        onPressed: _tryBiometrics,
+                        icon: Icon(
+                          _isApplePlatform
+                              ? CupertinoIcons.viewfinder
+                              : Icons.fingerprint,
+                          size: 20,
+                        ),
+                        label: Text('Unlock with $biometric'),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: TextButton(
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _useRecovery = !_useRecovery);
+                      },
+                      child: Text(
+                        _useRecovery
+                            ? 'Use master password instead'
+                            : 'Forgot password? Use recovery key',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

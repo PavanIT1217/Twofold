@@ -7,7 +7,6 @@ import '../../services/recovery_kit.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets/brand_mark.dart';
-import '../widgets/common.dart';
 import '../widgets/ios_primitives.dart';
 
 /// Shows the recovery key once, offers to print or save it as a PDF, and
@@ -94,156 +93,42 @@ class _RecoveryKitScreenState extends State<RecoveryKitScreen> {
   @override
   Widget build(BuildContext context) {
     final tf = context.tf;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.firstTime,
-        title: widget.firstTime ? const Text('Step 2 of 2') : null,
-        centerTitle: widget.firstTime,
+    return TfPage(
+      title: 'Your recovery kit',
+      previousPageTitle: 'Settings',
+      bottomPadding: 24,
+      bottomBar: BottomActionBar(
+        child: FilledButton(
+          onPressed: _confirmed ? _done : null,
+          child: const Text('I\'ve saved my recovery kit'),
+        ),
       ),
-      body: SafeArea(
-        child: ResponsiveBody(
+      slivers: [
+        SliverResponsive(
           maxWidth: 560,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Your recovery kit',
-                  style: displaySerif(context, size: 34),
+          sliver: SliverList.list(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                child: Text(
+                  'If you forget your master password, this key is the only '
+                  'other way into your vault. Nobody, including us, can '
+                  'reset it.',
+                  style: context.type.bodySecondary,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'If you ever forget your master password, this key is the only other way '
-                  'into your vault on this phone. Nobody, including us, can reset it.',
-                  style: TextStyle(
-                    color: tf.inkSecondary,
-                    fontSize: 15.5,
-                    height: 1.48,
-                  ),
-                ),
-                const SizedBox(height: 22),
-
-                // Archival brass-trimmed certificate card (high-contrast in Light & Dark)
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [tf.heroStart, tf.heroEnd],
-                    ),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: Brand.gold.withValues(alpha: 0.4),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: context.isDark ? 0.45 : 0.18,
-                        ),
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(23),
-                    child: Stack(
-                      children: [
-                        const Positioned(
-                          top: 0,
-                          right: 0,
-                          child: FoldedCornerAccent(
-                            size: 28,
-                            color: Brand.gold,
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const TwofoldEmblem(
-                                    size: 28,
-                                    elevated: false,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    'EMERGENCY RECOVERY KEY',
-                                    style: TextStyle(
-                                      color: tf.heroAccent,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 1.4,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 18),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final (index, g) in _groups.indexed)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 11,
-                                        vertical: 7,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.28,
-                                        ),
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: index == _groups.length - 1
-                                              ? Brand.gold.withValues(
-                                                  alpha: 0.65,
-                                                )
-                                              : Colors.white.withValues(
-                                                  alpha: 0.12,
-                                                ),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        g,
-                                        style: monoStyle(
-                                          context,
-                                          size: 17,
-                                          color: Brand.gold,
-                                          weight: FontWeight.w700,
-                                          letterSpacing: 1.6,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                'Keep it with property papers, in a bank locker, or with your will. Don\'t keep a screenshot on your phone.',
-                                style: TextStyle(
-                                  color: tf.heroMuted,
-                                  fontSize: 12.5,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                child: _KeyCard(groups: _groups),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: Row(
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _print,
-                        icon: const Icon(CupertinoIcons.printer, size: 18),
+                        icon: const Icon(CupertinoIcons.printer_fill, size: 19),
                         label: const Text('Print'),
                       ),
                     ),
@@ -251,34 +136,29 @@ class _RecoveryKitScreenState extends State<RecoveryKitScreen> {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _save,
-                        icon: const Icon(CupertinoIcons.doc_text, size: 18),
+                        icon: const Icon(
+                          CupertinoIcons.square_arrow_down,
+                          size: 19,
+                        ),
                         label: const Text('Save PDF'),
                       ),
                     ),
                   ],
                 ),
-                const SectionHeader('Check you have it'),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: tf.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: _confirmed ? tf.ok : tf.hairline,
-                      width: _confirmed ? 1.4 : 1,
-                    ),
-                  ),
-                  child: TextField(
+              ),
+              TfSection(
+                header: 'Check you have it',
+                footer:
+                    'Type the last group of letters from your printed or '
+                    'saved kit.',
+                children: [
+                  TextField(
                     controller: _check,
                     textCapitalization: TextCapitalization.characters,
                     autocorrect: false,
+                    enableSuggestions: false,
                     onChanged: _verify,
-                    style: monoStyle(
-                      context,
-                      size: 17,
-                      weight: FontWeight.w600,
-                      letterSpacing: 1.5,
-                    ),
+                    style: monoStyle(context, size: 18),
                     decoration: InputDecoration(
                       labelText: 'Type the last group of your key',
                       suffixIcon: _confirmed
@@ -289,30 +169,120 @@ class _RecoveryKitScreenState extends State<RecoveryKitScreen> {
                           : null,
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          decoration: BoxDecoration(
-            color: tf.canvas,
-            border: Border(top: BorderSide(color: tf.hairline)),
+      ],
+    );
+  }
+}
+
+/// The key itself, printed like a certificate.
+class _KeyCard extends StatelessWidget {
+  const _KeyCard({required this.groups});
+
+  final List<String> groups;
+
+  @override
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return Semantics(
+      label:
+          'Recovery key: ${groups.map((g) => g.split('').join(' ')).join(', ')}',
+      excludeSemantics: true,
+      child: Container(
+        decoration: ShapeDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [tf.heroStart, tf.heroEnd],
           ),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          child: ResponsiveBody(
-            maxWidth: 560,
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: _confirmed ? _done : null,
-                child: const Text('I\'ve saved my recovery kit'),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          shadows: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: context.isDark ? 0.45 : 0.18,
+              ),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            const Positioned(
+              top: 0,
+              right: 0,
+              child: ClipRRect(
+                borderRadius: BorderRadius.only(topRight: Radius.circular(24)),
+                child: FoldedCornerAccent(size: 28, color: Brand.gold),
               ),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const TwofoldEmblem(size: 26, elevated: false),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Recovery key',
+                        style: context.type.headline.copyWith(
+                          color: tf.heroAccent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  LayoutBuilder(
+                    builder: (context, c) {
+                      final cols = c.maxWidth >= 360 ? 4 : 3;
+                      const gap = 8.0;
+                      final w = (c.maxWidth - gap * (cols - 1)) / cols;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: [
+                          for (final g in groups)
+                            Container(
+                              width: w,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                g,
+                                style: monoStyle(
+                                  context,
+                                  size: 18,
+                                  color: tf.heroFg,
+                                  weight: FontWeight.w700,
+                                  letterSpacing: 1.6,
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Keep it with your property papers, in a bank locker or '
+                    'with your will. Don\'t keep a screenshot on your phone.',
+                    style: context.type.footnote.copyWith(color: tf.heroMuted),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
