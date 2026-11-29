@@ -9,6 +9,8 @@ import '../theme.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/ios_primitives.dart';
 import 'vault_tab.dart';
+import 'detail_host.dart';
+import '../items/item_detail_screen.dart';
 
 /// The unlocked app: Vault, Family and Settings tabs with a floating frosted
 /// glass tab bar on phones and an adaptive sidebar on tablets.
@@ -19,8 +21,35 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
+typedef _TabDef = ({IconData icon, IconData selectedIcon, String label});
+
+const List<_TabDef> _tabs = [
+  (
+    icon: CupertinoIcons.lock_shield,
+    selectedIcon: CupertinoIcons.lock_shield_fill,
+    label: 'Vault',
+  ),
+  (
+    icon: CupertinoIcons.person_2,
+    selectedIcon: CupertinoIcons.person_2_fill,
+    label: 'Family',
+  ),
+  (
+    icon: CupertinoIcons.gear,
+    selectedIcon: CupertinoIcons.gear_solid,
+    label: 'Settings',
+  ),
+];
+
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  final _selected = ValueNotifier<String?>(null);
+
+  @override
+  void dispose() {
+    _selected.dispose();
+    super.dispose();
+  }
 
   void _select(int index) {
     if (_tab == index) return;
@@ -32,73 +61,76 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final hasNearby = app.nearby.isNotEmpty;
-    final wide = MediaQuery.sizeOf(context).width >= 768;
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= 768;
 
     const pages = [VaultTab(), FamilyTab(), SettingsTab()];
 
     if (wide) {
       final tf = context.tf;
+      final split = width >= 1000;
+      final app = AppScope.of(context);
       return Scaffold(
+        backgroundColor: tf.canvas,
         body: Row(
           children: [
-            Container(
-              width: 224,
-              decoration: BoxDecoration(
-                color: tf.surface,
-                border: Border(right: BorderSide(color: tf.hairline)),
-              ),
+            SizedBox(
+              width: 250,
               child: SafeArea(
+                right: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
+                  padding: const EdgeInsets.fromLTRB(14, 18, 10, 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          const TwofoldEmblem(size: 34, elevated: false),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Twofold',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: displaySerif(context, size: 22),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Row(
+                          children: [
+                            const TwofoldEmblem(size: 32, elevated: false),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                app.vault?.roster.vaultName ?? 'Twofold',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.type.headline,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 24),
-                      _SidebarItem(
-                        icon: CupertinoIcons.lock_shield,
-                        selectedIcon: CupertinoIcons.lock_shield_fill,
-                        label: 'Vault',
-                        selected: _tab == 0,
-                        onTap: () => _select(0),
-                      ),
-                      const SizedBox(height: 6),
-                      _SidebarItem(
-                        icon: CupertinoIcons.person_2,
-                        selectedIcon: CupertinoIcons.person_2_fill,
-                        label: 'Family',
-                        selected: _tab == 1,
-                        badge: hasNearby,
-                        onTap: () => _select(1),
-                      ),
-                      const SizedBox(height: 6),
-                      _SidebarItem(
-                        icon: CupertinoIcons.gear,
-                        selectedIcon: CupertinoIcons.gear_solid,
-                        label: 'Settings',
-                        selected: _tab == 2,
-                        onTap: () => _select(2),
-                      ),
+                      const SizedBox(height: 22),
+                      for (final (i, t) in _tabs.indexed) ...[
+                        _SidebarItem(
+                          icon: t.icon,
+                          selectedIcon: t.selectedIcon,
+                          label: t.label,
+                          selected: _tab == i,
+                          badge: i == 1 && hasNearby,
+                          onTap: () => _select(i),
+                        ),
+                        const SizedBox(height: 2),
+                      ],
                     ],
                   ),
                 ),
               ),
             ),
             Expanded(
-              child: IndexedStack(index: _tab, children: pages),
+              child: ClipRRect(
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(24),
+                ),
+                child: IndexedStack(
+                  index: _tab,
+                  children: [
+                    split ? _VaultSplit(selected: _selected) : const VaultTab(),
+                    pages[1],
+                    pages[2],
+                  ],
+                ),
+              ),
             ),
           ],
         ),
@@ -278,44 +310,94 @@ class _SidebarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tf = context.tf;
-    return Material(
-      color: selected ? tf.accentSoft : Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Icon(
-                selected ? selectedIcon : icon,
-                size: 20,
-                color: selected ? tf.accent : tf.inkSecondary,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? tf.accent : tf.inkPrimary,
+    final fg = selected ? Colors.white : tf.inkPrimary;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? tf.accent : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            child: Row(
+              children: [
+                Icon(
+                  selected ? selectedIcon : icon,
+                  size: 21,
+                  color: selected ? Colors.white : tf.accent,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: context.type.body.copyWith(
+                      color: fg,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    ),
                   ),
                 ),
-              ),
-              if (badge)
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: tf.ok,
-                    shape: BoxShape.circle,
+                if (badge)
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: selected ? Colors.white : tf.ok,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// iPad: the vault list (with its own navigation) beside the selected item.
+class _VaultSplit extends StatelessWidget {
+  const _VaultSplit({required this.selected});
+
+  final ValueNotifier<String?> selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return DetailHost(
+      selected: selected,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 420,
+            child: Navigator(
+              onGenerateRoute: (_) =>
+                  CupertinoPageRoute<void>(builder: (_) => const VaultTab()),
+            ),
+          ),
+          Container(width: 0.5, color: tf.hairline),
+          Expanded(
+            child: ValueListenableBuilder<String?>(
+              valueListenable: selected,
+              builder: (context, id, _) => id == null
+                  ? Scaffold(
+                      backgroundColor: tf.canvas,
+                      body: const Center(
+                        child: EmptyState(
+                          icon: CupertinoIcons.doc_text_search,
+                          title: 'Choose an item',
+                          message:
+                              'Pick something from your vault to see its '
+                              'details here.',
+                        ),
+                      ),
+                    )
+                  : ItemDetailScreen(key: ValueKey(id), itemId: id),
+            ),
+          ),
+        ],
       ),
     );
   }

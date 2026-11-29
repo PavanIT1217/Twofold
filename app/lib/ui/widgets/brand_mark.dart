@@ -5,8 +5,8 @@ import '../../data/templates.dart';
 import '../theme.dart';
 import 'ios_primitives.dart';
 
-/// Custom-painted Twofold folded-document keyhole emblem, rendered cleanly at
-/// any DPI without raster assets.
+/// The Twofold app icon (two folded sheets), as used on the Home Screen.
+/// Drawn by scripts/generate_icon.swift.
 class TwofoldEmblem extends StatelessWidget {
   const TwofoldEmblem({super.key, this.size = 56, this.elevated = true});
 
@@ -14,131 +14,35 @@ class TwofoldEmblem extends StatelessWidget {
   final bool elevated;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
       width: size,
       height: size,
-      decoration: elevated
-          ? BoxDecoration(
-              borderRadius: BorderRadius.circular(size * 0.26),
-              boxShadow: [
+      decoration: ShapeDecoration(
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(size * 0.225),
+        ),
+        shadows: elevated
+            ? [
                 BoxShadow(
                   color: Brand.ink.withValues(alpha: 0.28),
                   blurRadius: size * 0.35,
                   offset: Offset(0, size * 0.14),
                 ),
-              ],
-            )
-          : null,
-      child: CustomPaint(
-        size: Size.square(size),
-        painter: _TwofoldEmblemPainter(),
+              ]
+            : null,
       ),
-    );
-  }
-}
-
-class _TwofoldEmblemPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 64.0;
-    final outerRect = Offset.zero & size;
-    final outerRRect = RRect.fromRectAndRadius(
-      outerRect,
-      Radius.circular(16 * s),
-    );
-
-    // Rich heritage navy gradient tile
-    final bgPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF27456E), Color(0xFF12233D)],
-      ).createShader(outerRect);
-    canvas.drawRRect(outerRRect, bgPaint);
-
-    // Subtle specular rim
-    final rimPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2 * s
-      ..color = Colors.white.withValues(alpha: 0.18);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        outerRect.deflate(0.6 * s),
-        Radius.circular(15.4 * s),
+      child: ClipRSuperellipse(
+        borderRadius: BorderRadius.circular(size * 0.225),
+        child: Image.asset(
+          'assets/brand/icon.png',
+          width: size,
+          height: size,
+          filterQuality: FilterQuality.medium,
+        ),
       ),
-      rimPaint,
-    );
-
-    // Folded cream archival sheet
-    final sheetPath = Path()
-      ..moveTo(18 * s, 14 * s)
-      ..lineTo(38 * s, 14 * s)
-      ..lineTo(50 * s, 26 * s)
-      ..lineTo(50 * s, 46 * s)
-      ..quadraticBezierTo(50 * s, 50 * s, 46 * s, 50 * s)
-      ..lineTo(18 * s, 50 * s)
-      ..quadraticBezierTo(14 * s, 50 * s, 14 * s, 46 * s)
-      ..lineTo(14 * s, 18 * s)
-      ..quadraticBezierTo(14 * s, 14 * s, 18 * s, 14 * s)
-      ..close();
-
-    canvas.drawShadow(
-      sheetPath,
-      Colors.black.withValues(alpha: 0.35),
-      3 * s,
-      false,
-    );
-    final sheetPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFFFDF9F0), Color(0xFFEDE4D2)],
-      ).createShader(Rect.fromLTWH(14 * s, 14 * s, 36 * s, 36 * s));
-    canvas.drawPath(sheetPath, sheetPaint);
-
-    // Soft cast shadow beneath gold dog-ear fold
-    final foldShadow = Path()
-      ..moveTo(38 * s, 14 * s)
-      ..lineTo(38 * s, 25 * s)
-      ..quadraticBezierTo(38 * s, 29 * s, 42 * s, 29 * s)
-      ..lineTo(50 * s, 29 * s)
-      ..lineTo(50 * s, 26 * s)
-      ..close();
-    canvas.drawPath(
-      foldShadow,
-      Paint()..color = const Color(0xFF14243E).withValues(alpha: 0.14),
-    );
-
-    // Burnished gold folded corner
-    final foldPath = Path()
-      ..moveTo(38 * s, 14 * s)
-      ..lineTo(38 * s, 22 * s)
-      ..quadraticBezierTo(38 * s, 26 * s, 42 * s, 26 * s)
-      ..lineTo(50 * s, 26 * s)
-      ..close();
-    final goldPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topRight,
-        end: Alignment.bottomLeft,
-        colors: [Color(0xFFF7D67C), Color(0xFFC98D20)],
-      ).createShader(Rect.fromLTWH(38 * s, 14 * s, 12 * s, 12 * s));
-    canvas.drawPath(foldPath, goldPaint);
-
-    // Keyhole silhouette
-    final keyholePaint = Paint()..color = const Color(0xFF183153);
-    canvas.drawCircle(Offset(32 * s, 34.5 * s), 4.7 * s, keyholePaint);
-    final stemPath = Path()
-      ..moveTo(30.1 * s, 37.5 * s)
-      ..lineTo(33.9 * s, 37.5 * s)
-      ..lineTo(35.3 * s, 45.2 * s)
-      ..lineTo(28.7 * s, 45.2 * s)
-      ..close();
-    canvas.drawPath(stemPath, keyholePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+    ),
+  );
 }
 
 /// Icon and tile colour for each category, from Apple's system palette.

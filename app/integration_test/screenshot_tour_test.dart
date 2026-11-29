@@ -58,8 +58,15 @@ void main() {
     }
 
     Future<void> back() async {
-      final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
-      await nav.maybePop();
+      // Pop the innermost navigator that has somewhere to go back to (on
+      // iPad the vault column has its own).
+      final navs = find
+          .byType(Navigator)
+          .evaluate()
+          .map((e) => (e as StatefulElement).state as NavigatorState)
+          .where((n) => n.canPop())
+          .toList();
+      if (navs.isNotEmpty) await navs.last.maybePop();
       await settle(600);
     }
 
@@ -275,7 +282,9 @@ void main() {
     await settle(1000);
     await shot('19_unlock');
 
-    await c.deleteEverything();
-    await settle(500);
+    if (!const bool.fromEnvironment('KEEP')) {
+      await c.deleteEverything();
+      await settle(500);
+    }
   });
 }

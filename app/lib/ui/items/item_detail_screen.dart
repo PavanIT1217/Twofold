@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../services/reminders.dart';
 import '../app_scope.dart';
+import '../home/detail_host.dart';
 import '../theme.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/common.dart';
@@ -70,7 +71,13 @@ class ItemDetailScreen extends StatelessWidget {
       );
       if (ok && context.mounted) {
         await app.trashItem(item.id);
-        if (context.mounted) Navigator.pop(context);
+        if (!context.mounted) return;
+        final pane = DetailHost.maybeOf(context);
+        if (pane != null) {
+          pane.value = null;
+        } else {
+          Navigator.pop(context);
+        }
       }
     }
 
@@ -83,8 +90,7 @@ class ItemDetailScreen extends StatelessWidget {
         if (canEdit) ...[
           TfNavTextButton(
             label: 'Edit',
-            onPressed: () => Navigator.push(
-              context,
+            onPressed: () => Navigator.of(context, rootNavigator: true).push(
               appRoute<void>(
                 ItemEditScreen(item: item, isNew: false),
                 modal: true,

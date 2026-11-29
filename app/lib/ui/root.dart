@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -38,6 +40,7 @@ class _RootState extends State<Root> {
 
   void _onShow() {
     final app = AppScope.read(context);
+    unawaited(app.checkLaunchAction());
     final hiddenAt = _hiddenAt;
     _hiddenAt = null;
     if (hiddenAt == null || app.awayOnPurpose) return;

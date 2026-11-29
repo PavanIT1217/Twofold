@@ -1,4 +1,4 @@
-import '../../data/models.dart';
+import 'models.dart';
 
 /// One record most families need written down before an emergency.
 class Essential {
