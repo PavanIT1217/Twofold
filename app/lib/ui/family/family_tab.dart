@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/ios_primitives.dart';
 import 'add_member_screen.dart';
+import 'pairing_widgets.dart';
 
 class FamilyTab extends StatelessWidget {
   const FamilyTab({super.key});
@@ -23,321 +24,213 @@ class FamilyTab extends StatelessWidget {
       ..sort((a, b) => a.addedAt.compareTo(b.addedAt));
     final nearby = {for (final p in app.nearby) p.memberId};
     final canAdd = isOwner && members.length < 6;
+    final alone = members.length == 1;
 
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ResponsiveBody(
-          child: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Family',
-                              style: displaySerif(context, size: 30),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              '${members.length} of 6 phones paired',
-                              style: TextStyle(
-                                color: tf.inkSecondary,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (canAdd)
-                        HeaderPillButton(
-                          icon: CupertinoIcons.person_add_solid,
-                          label: 'Add member',
-                          onPressed: () => Navigator.push(
-                            context,
-                            appRoute<void>(const AddMemberScreen()),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+    void addMember() => Navigator.push(
+      context,
+      appRoute<void>(const AddMemberScreen(), modal: true),
+    );
+
+    final syncSubtitle = [
+      if (app.syncing)
+        'Syncing now…'
+      else if (app.lastSyncAt != null)
+        'Synced ${timeAgo(app.lastSyncAt!)}'
+      else
+        'Not synced yet',
+      if (nearby.isNotEmpty)
+        '${nearby.length} ${nearby.length == 1 ? 'phone' : 'phones'} nearby',
+    ].join(' · ');
+
+    return TfPage(
+      title: 'Family',
+      isTabRoot: true,
+      bottomPadding: 110,
+      onRefresh: alone || app.syncing ? null : app.syncNow,
+      actions: [
+        if (canAdd && !alone)
+          TfNavButton(
+            icon: CupertinoIcons.person_badge_plus_fill,
+            label: 'Add a family member',
+            prominent: true,
+            onPressed: addMember,
+          ),
+      ],
+      slivers: [
+        SliverResponsive(
+          sliver: SliverList.list(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: alone
+                    ? _InviteCard(canAdd: canAdd, onAdd: addMember)
+                    : _FoldCard(members: members, nearby: nearby),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 112),
-                sliver: SliverList.list(
+              if (!alone)
+                TfSection(
+                  header: 'Home Wi-Fi sync',
+                  footer:
+                      'Phones sync directly with each other when they are on '
+                      'the same Wi-Fi. Nothing goes through a server. Pull '
+                      'down to sync now.',
                   children: [
-                    // Live Home Wi-Fi Sync Card
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: tf.surface,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
-                          color: nearby.isNotEmpty
-                              ? tf.ok.withValues(alpha: 0.4)
-                              : tf.hairline,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: tf.shadow,
-                            blurRadius: 16,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
+                    TfRow(
+                      leading: TfIconTile(
+                        icon: CupertinoIcons.wifi,
+                        color: nearby.isNotEmpty
+                            ? TfTint.green(context)
+                            : TfTint.gray(context),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              IconBadge(
-                                icon: CupertinoIcons.wifi,
-                                backgroundColor: nearby.isNotEmpty
-                                    ? tf.okSoft
-                                    : tf.accentSoft,
-                                iconColor: nearby.isNotEmpty
-                                    ? tf.ok
-                                    : tf.accent,
-                                size: 42,
-                                iconSize: 20,
+                      title: nearby.isNotEmpty
+                          ? 'Family phone nearby'
+                          : 'Waiting for family phones',
+                      subtitle: syncSubtitle,
+                      accessory: TfAccessory.none,
+                      trailing: app.syncing
+                          ? const CupertinoActivityIndicator()
+                          : CupertinoButton(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
                               ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      app.syncing
-                                          ? 'Syncing…'
-                                          : 'Home Wi-Fi sync',
-                                      style: TextStyle(
-                                        color: tf.inkPrimary,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: -0.2,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      [
-                                        if (app.lastSyncAt != null)
-                                          'Last synced ${timeAgo(app.lastSyncAt!)}'
-                                        else
-                                          'Not synced yet',
-                                        if (nearby.isNotEmpty)
-                                          '${nearby.length} nearby',
-                                      ].join(' · '),
-                                      style: TextStyle(
-                                        color: tf.inkSecondary,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ],
+                              minimumSize: const Size(0, 34),
+                              color: tf.accentSoft,
+                              borderRadius: BorderRadius.circular(999),
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                app.syncNow();
+                              },
+                              child: Text(
+                                'Sync',
+                                style: context.type.subhead.copyWith(
+                                  color: tf.accent,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(74, 40),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
-                                  ),
-                                ),
-                                onPressed: app.syncing
-                                    ? null
-                                    : () {
-                                        HapticFeedback.lightImpact();
-                                        app.syncNow();
-                                      },
-                                child: app.syncing
-                                    ? SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: tf.accentFg,
-                                        ),
-                                      )
-                                    : const Text('Sync'),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Divider(height: 1, color: tf.hairline),
-                          const SizedBox(height: 4),
-                          SizedBox(
-                            width: double.infinity,
-                            child: Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
-                              runSpacing: 4,
-                              children: [
-                                if (nearby.isNotEmpty)
-                                  StatusPill(
-                                    label: '${nearby.length} phone nearby',
-                                    color: tf.ok,
-                                    backgroundColor: tf.okSoft,
-                                  )
-                                else
-                                  Text(
-                                    'Direct local sync · No cloud',
-                                    style: TextStyle(
-                                      color: tf.inkTertiary,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                TextButton.icon(
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    textStyle: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  onPressed: app.syncing
-                                      ? null
-                                      : () => _manualSync(context),
-                                  icon: const Icon(
-                                    CupertinoIcons.link,
-                                    size: 15,
-                                  ),
-                                  label: const Text('Connect by address'),
-                                ),
-                              ],
                             ),
-                          ),
-                        ],
-                      ),
                     ),
-                    if (app.lastSyncError != null) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
+                    if (app.lastSyncError != null)
+                      TfRow(
+                        leading: TfIconTile(
+                          icon: CupertinoIcons.exclamationmark_triangle_fill,
+                          color: TfTint.orange(context),
                         ),
-                        decoration: BoxDecoration(
-                          color: tf.dangerSoft,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Text(
-                          app.lastSyncError!,
-                          style: TextStyle(color: tf.danger, fontSize: 13),
-                        ),
+                        title: 'Last sync didn\'t finish',
+                        subtitle: app.lastSyncError,
+                        accessory: TfAccessory.none,
                       ),
-                    ],
-                    const SectionHeader('Members'),
-                    InsetGroup(
-                      dividerIndent: 70,
-                      children: [
-                        for (final m in members)
-                          _MemberRow(
-                            member: m,
-                            isMe: m.id == app.memberId,
-                            isNearby: nearby.contains(m.id),
-                            canManage: isOwner && m.id != app.memberId,
-                            onTap: isOwner && m.id != app.memberId
-                                ? () => _manage(context, m)
-                                : null,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        isOwner
-                            ? 'Owners add and remove members. Each phone is a member, so someone with two phones is added twice. Up to six members.'
-                            : 'Only owners can add or remove members.',
-                        style: TextStyle(
-                          color: tf.inkSecondary,
-                          fontSize: 12.5,
-                          height: 1.45,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
+              TfSection(
+                header: 'Members',
+                footer: isOwner
+                    ? 'Each phone is a member, so someone with two phones is '
+                          'added twice. Up to six members.'
+                    : 'Only owners can add or remove members.',
+                children: [
+                  for (final m in members)
+                    TfRow(
+                      leading: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          MemberAvatar(name: m.name, size: 36),
+                          if (nearby.contains(m.id))
+                            Positioned(
+                              right: -1,
+                              bottom: -1,
+                              child: Container(
+                                width: 12,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: tf.ok,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: tf.surface,
+                                    width: 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      title: m.name,
+                      subtitle: m.id == app.memberId
+                          ? 'This phone'
+                          : nearby.contains(m.id)
+                          ? 'Nearby on Wi-Fi'
+                          : null,
+                      value: m.role.label,
+                      accessory: isOwner && m.id != app.memberId
+                          ? TfAccessory.chevron
+                          : TfAccessory.none,
+                      onTap: isOwner && m.id != app.memberId
+                          ? () => _manage(context, m)
+                          : null,
+                    ),
+                  if (canAdd)
+                    TfRow(
+                      leading: Icon(
+                        CupertinoIcons.plus_circle_fill,
+                        size: 30,
+                        color: TfTint.green(context),
+                      ),
+                      title: 'Add a family member',
+                      tinted: true,
+                      accessory: TfAccessory.none,
+                      onTap: addMember,
+                    ),
+                ],
+              ),
+              TfSection(
+                header: 'Trouble syncing?',
+                footer:
+                    'Some routers block phones from finding each other. You '
+                    'can connect by typing the other phone\'s address instead.',
+                children: [
+                  TfRow(
+                    leading: TfIconTile(
+                      icon: CupertinoIcons.link,
+                      color: TfTint.gray(context),
+                    ),
+                    title: 'Connect by address',
+                    onTap: app.syncing ? null : () => _manualSync(context),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 
   Future<void> _manage(BuildContext context, Member m) async {
-    HapticFeedback.selectionClick();
     final app = AppScope.read(context);
-    final tf = context.tf;
-    final choice = await showModalBottomSheet<Object>(
+    final choice = await showCupertinoModalPopup<Object>(
       context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(m.name, style: displaySerif(context, size: 24)),
-              const SizedBox(height: 4),
-              Text(
-                'Choose what this phone can do in the vault.',
-                style: TextStyle(color: tf.inkSecondary, fontSize: 13.5),
+      builder: (context) => CupertinoActionSheet(
+        title: Text(m.name),
+        message: const Text('Choose what this phone can do in the vault.'),
+        actions: [
+          for (final role in Role.values)
+            CupertinoActionSheetAction(
+              isDefaultAction: role == m.role,
+              onPressed: () => Navigator.pop(context, role),
+              child: Text(
+                role == m.role
+                    ? '${role.label} (current)'
+                    : '${role.label}: ${role.description.toLowerCase()}',
+                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 16),
-              InsetGroup(
-                dividerIndent: 16,
-                children: [
-                  RadioGroup<Role>(
-                    groupValue: m.role,
-                    onChanged: (r) => Navigator.pop(context, r),
-                    child: Column(
-                      children: [
-                        for (final role in Role.values)
-                          RadioListTile<Role>(
-                            value: role,
-                            title: Text(role.label),
-                            subtitle: Text(role.description),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              InsetGroup(
-                children: [
-                  ListTile(
-                    leading: Icon(
-                      CupertinoIcons.person_badge_minus,
-                      color: tf.danger,
-                    ),
-                    title: Text(
-                      'Remove from vault',
-                      style: TextStyle(
-                        color: tf.danger,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    onTap: () => Navigator.pop(context, 'remove'),
-                  ),
-                ],
-              ),
-            ],
+            ),
+          CupertinoActionSheetAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, 'remove'),
+            child: const Text('Remove from vault'),
           ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
         ),
       ),
     );
@@ -363,7 +256,6 @@ class FamilyTab extends StatelessWidget {
   }
 
   Future<void> _manualSync(BuildContext context) async {
-    HapticFeedback.selectionClick();
     final app = AppScope.read(context);
     final addresses = await app.myLocalAddresses();
     final port = app.lanPort;
@@ -371,7 +263,7 @@ class FamilyTab extends StatelessWidget {
     final myEndpoint = addresses.isNotEmpty && port != null
         ? '${addresses.first}:$port'
         : 'Unavailable';
-    final endpoint = await showDialog<String>(
+    final endpoint = await showAdaptiveDialog<String>(
       context: context,
       builder: (_) => _ManualSyncDialog(myEndpoint: myEndpoint),
     );
@@ -395,138 +287,111 @@ class FamilyTab extends StatelessWidget {
   }
 }
 
-class _MemberRow extends StatelessWidget {
-  const _MemberRow({
-    required this.member,
-    required this.isMe,
-    required this.isNearby,
-    required this.canManage,
-    this.onTap,
-  });
+/// The family, folded together: overlapping avatars and their names.
+class _FoldCard extends StatelessWidget {
+  const _FoldCard({required this.members, required this.nearby});
 
-  final Member member;
-  final bool isMe;
-  final bool isNearby;
-  final bool canManage;
-  final VoidCallback? onTap;
+  final List<Member> members;
+  final Set<String> nearby;
 
   @override
   Widget build(BuildContext context) {
     final tf = context.tf;
-    final initial = member.name.isEmpty
-        ? '?'
-        : member.name.characters.first.toUpperCase();
-    final roleColor = switch (member.role) {
-      Role.owner => tf.gold,
-      Role.editor => tf.accent,
-      Role.viewer => tf.inkSecondary,
-    };
-    final roleBg = switch (member.role) {
-      Role.owner => tf.goldSoft,
-      Role.editor => tf.accentSoft,
-      Role.viewer => tf.surfaceSubtle,
-    };
-
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
+    final names = members.map((m) => m.name).toList();
+    final title = names.length == 2
+        ? '${names[0]} & ${names[1]}'
+        : names.length <= 3
+        ? '${names.sublist(0, names.length - 1).join(', ')} & ${names.last}'
+        : '${names.take(2).join(', ')} & ${names.length - 2} more';
+    const size = 52.0;
+    const overlap = 16.0;
+    return Container(
+      decoration: ShapeDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [tf.heroStart, tf.heroEnd],
+        ),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(24),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: size,
+            width: size + (members.length - 1) * (size - overlap),
+            child: Stack(
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: isMe ? Brand.gold : Brand.navy,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    initial,
-                    style: TextStyle(
-                      color: isMe ? Brand.ink : Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-                if (isNearby)
+                for (final (i, m) in members.indexed)
                   Positioned(
-                    right: -2,
-                    bottom: -2,
+                    left: i * (size - overlap),
                     child: Container(
-                      width: 12,
-                      height: 12,
                       decoration: BoxDecoration(
-                        color: tf.ok,
                         shape: BoxShape.circle,
-                        border: Border.all(color: tf.surface, width: 2),
+                        border: Border.all(color: tf.heroEnd, width: 2.5),
                       ),
+                      child: MemberAvatar(name: m.name, size: size - 5),
                     ),
                   ),
               ],
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isMe ? '${member.name} (this phone)' : member.name,
-                    style: TextStyle(
-                      color: tf.inkPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: roleBg,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          member.role.label,
-                          style: TextStyle(
-                            color: roleColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (isNearby) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          'Nearby',
-                          style: TextStyle(
-                            color: tf.ok,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
+          ),
+          const SizedBox(height: 14),
+          Text(title, style: displaySerif(context, size: 26, color: tf.heroFg)),
+          const SizedBox(height: 4),
+          Text(
+            '${members.length} phones share this vault'
+            '${nearby.isEmpty ? '' : ' · ${nearby.length} nearby now'}',
+            style: context.type.subhead.copyWith(color: tf.heroMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown while this phone is the only member: the reason Twofold exists.
+class _InviteCard extends StatelessWidget {
+  const _InviteCard({required this.canAdd, required this.onAdd});
+
+  final bool canAdd;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return TfCard(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+      child: Column(
+        children: [
+          const TwoPhones(height: 120),
+          const SizedBox(height: 18),
+          Text(
+            'Fold in your partner',
+            textAlign: TextAlign.center,
+            style: displaySerif(context, size: 26),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Pair their phone in person by scanning each other\'s codes. '
+            'From then on, both phones hold the same vault and keep it in '
+            'sync over your home Wi-Fi.',
+            textAlign: TextAlign.center,
+            style: context.type.subheadSecondary,
+          ),
+          if (canAdd) ...[
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: onAdd,
+                child: const Text('Add a family member'),
               ),
             ),
-            if (canManage)
-              Icon(
-                CupertinoIcons.chevron_right,
-                size: 16,
-                color: tf.inkTertiary,
-              ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -552,31 +417,46 @@ class _ManualSyncDialogState extends State<_ManualSyncDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final tf = context.tf;
+    const title = Text('Sync by Wi-Fi address');
+    final message =
+        'Open Twofold on both phones and type the other phone\'s address.\n\n'
+        'This phone: ${widget.myEndpoint}';
+    if (isApple(context)) {
+      return CupertinoAlertDialog(
+        title: title,
+        content: Column(
+          children: [
+            const SizedBox(height: 4),
+            Text(message),
+            const SizedBox(height: 12),
+            CupertinoTextField(
+              controller: _controller,
+              autofocus: true,
+              keyboardType: TextInputType.url,
+              placeholder: '192.168.1.42:54321',
+            ),
+          ],
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(context, _controller.text.trim()),
+            child: const Text('Sync'),
+          ),
+        ],
+      );
+    }
     return AlertDialog(
-      title: const Text('Sync by Wi-Fi address'),
+      title: title,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'If your router blocks automatic discovery, open Twofold on both '
-            'phones and enter the other phone\'s address.',
-          ),
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: tf.surfaceSubtle,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              'This phone: ${widget.myEndpoint}',
-              style: monoStyle(context, size: 12.5, color: tf.inkPrimary),
-            ),
-          ),
-          const SizedBox(height: 12),
+          Text(message),
           TextField(
             controller: _controller,
             autofocus: true,
@@ -593,8 +473,7 @@ class _ManualSyncDialogState extends State<_ManualSyncDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
+        TextButton(
           onPressed: () => Navigator.pop(context, _controller.text.trim()),
           child: const Text('Sync'),
         ),

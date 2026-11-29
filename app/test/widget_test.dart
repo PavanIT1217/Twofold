@@ -282,6 +282,11 @@ void main() {
       // Family tab exposes manual Wi-Fi sync fallback.
       await tester.tap(find.text('Family'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Connect by address'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('Connect by address'), findsOneWidget);
 
       // Settings tab exposes recovery key self-test, About links, and diagnostics.

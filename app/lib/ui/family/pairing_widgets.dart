@@ -11,7 +11,7 @@ import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets/ios_primitives.dart';
 
-/// This phone's pairing QR code in a tactile archival frame.
+/// This phone's pairing QR code.
 class MyCodeCard extends StatelessWidget {
   const MyCodeCard({super.key, required this.caption});
 
@@ -20,63 +20,52 @@ class MyCodeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final tf = context.tf;
     return FutureBuilder<PairingCode>(
       // Rebuilt when the controller changes, so the Wi-Fi port is current.
       future: app.myPairingCode(),
       builder: (context, snapshot) {
         final code = snapshot.data;
-        return Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: tf.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: tf.hairline),
-            boxShadow: [
-              BoxShadow(
-                color: tf.shadow,
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
+        return TfCard(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
           child: Column(
             children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: Brand.ink.withValues(alpha: 0.08)),
+              Semantics(
+                label: 'QR code for pairing. Let the other phone scan it.',
+                image: true,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: ShapeDecoration(
+                    color: Colors.white,
+                    shape: RoundedSuperellipseBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                  child: code == null
+                      ? const SizedBox(
+                          width: 210,
+                          height: 210,
+                          child: Center(child: CupertinoActivityIndicator()),
+                        )
+                      : QrImageView(
+                          data: code.encode(),
+                          size: 210,
+                          padding: EdgeInsets.zero,
+                          eyeStyle: const QrEyeStyle(
+                            eyeShape: QrEyeShape.square,
+                            color: Brand.ink,
+                          ),
+                          dataModuleStyle: const QrDataModuleStyle(
+                            dataModuleShape: QrDataModuleShape.circle,
+                            color: Brand.ink,
+                          ),
+                        ),
                 ),
-                child: code == null
-                    ? const SizedBox(
-                        width: 220,
-                        height: 220,
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    : QrImageView(
-                        data: code.encode(),
-                        size: 220,
-                        eyeStyle: const QrEyeStyle(
-                          eyeShape: QrEyeShape.circle,
-                          color: Brand.ink,
-                        ),
-                        dataModuleStyle: const QrDataModuleStyle(
-                          dataModuleShape: QrDataModuleShape.circle,
-                          color: Brand.ink,
-                        ),
-                      ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Text(
                 caption,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: tf.inkSecondary,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                ),
+                style: context.type.subheadSecondary,
               ),
             ],
           ),
@@ -84,6 +73,154 @@ class MyCodeCard extends StatelessWidget {
       },
     );
   }
+}
+
+/// Two phones that slide together and lock with a gold fold when [joined].
+/// The illustration behind every pairing step.
+class TwoPhones extends StatelessWidget {
+  const TwoPhones({super.key, this.joined = false, this.height = 110});
+
+  final bool joined;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final w = height * 0.5;
+    final gap = joined ? -w * 0.12 : w * 0.45;
+    Widget phone(Color body, Color screen, {required bool left}) => Container(
+      width: w,
+      height: height,
+      decoration: ShapeDecoration(
+        color: body,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(w * 0.24),
+        ),
+        shadows: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: context.isDark ? 0.4 : 0.14),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      padding: EdgeInsets.all(w * 0.07),
+      child: Container(
+        decoration: ShapeDecoration(
+          color: screen,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(w * 0.18),
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          left ? CupertinoIcons.lock_fill : CupertinoIcons.lock_fill,
+          size: w * 0.32,
+          color: Colors.white.withValues(alpha: 0.9),
+        ),
+      ),
+    );
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: height + 8,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            AnimatedSlide(
+              offset: Offset(-(w + gap) / 2 / w, 0),
+              duration: reduce
+                  ? Duration.zero
+                  : const Duration(milliseconds: 600),
+              curve: Curves.easeOutBack,
+              child: Transform.rotate(
+                angle: joined ? 0 : -0.12,
+                child: phone(tf.heroStart, tf.heroEnd, left: true),
+              ),
+            ),
+            AnimatedSlide(
+              offset: Offset((w + gap) / 2 / w, 0),
+              duration: reduce
+                  ? Duration.zero
+                  : const Duration(milliseconds: 600),
+              curve: Curves.easeOutBack,
+              child: Transform.rotate(
+                angle: joined ? 0 : 0.12,
+                child: phone(
+                  const Color(0xFF2A2B31),
+                  const Color(0xFF3B3D45),
+                  left: false,
+                ),
+              ),
+            ),
+            AnimatedScale(
+              scale: joined ? 1.15 : 0.9,
+              duration: reduce
+                  ? Duration.zero
+                  : const Duration(milliseconds: 500),
+              curve: Curves.easeOutBack,
+              child: Container(
+                width: w * 0.56,
+                height: w * 0.56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: joined ? tf.ok : Brand.gold,
+                  border: Border.all(color: tf.surface, width: 3),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  joined ? CupertinoIcons.checkmark_alt : CupertinoIcons.link,
+                  size: w * 0.28,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Numbered step title used by both sides of pairing.
+class PairingStep extends StatelessWidget {
+  const PairingStep({
+    super.key,
+    required this.step,
+    required this.of,
+    required this.title,
+    required this.message,
+  });
+
+  final int step;
+  final int of;
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+    child: Column(
+      children: [
+        Text(
+          'STEP $step OF $of',
+          style: context.type.footnote.copyWith(
+            color: context.tf.accent,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(title, textAlign: TextAlign.center, style: context.type.title1),
+        const SizedBox(height: 6),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: context.type.bodySecondary,
+        ),
+      ],
+    ),
+  );
 }
 
 /// Opens the camera and returns the first Twofold pairing code it sees.
@@ -311,7 +448,7 @@ class _ScannerGlassCircle extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
           child: Material(
-            color: active ? Brand.gold : Colors.black.withValues(alpha: 0.55),
+            color: active ? Colors.white : Colors.black.withValues(alpha: 0.55),
             child: InkWell(
               onTap: onTap,
               child: SizedBox(
@@ -320,7 +457,7 @@ class _ScannerGlassCircle extends StatelessWidget {
                 child: Icon(
                   icon,
                   size: 19,
-                  color: active ? Brand.ink : Colors.white,
+                  color: active ? Colors.black : Colors.white,
                 ),
               ),
             ),
@@ -353,7 +490,7 @@ class _ScannerOverlayPainter extends CustomPainter {
 
     // Crisp gold corner brackets
     final paint = Paint()
-      ..color = Brand.gold
+      ..color = Colors.white
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.5
       ..strokeCap = StrokeCap.round;
@@ -408,7 +545,8 @@ class _ScannerOverlayPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// The pair number both phones show. High-contrast in both Light and Dark mode.
+/// The pair number both phones show. People compare it out loud, so it's
+/// large and grouped like a phone number.
 class PairNumberView extends StatelessWidget {
   const PairNumberView({super.key, required this.groups});
 
@@ -417,64 +555,36 @@ class PairNumberView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tf = context.tf;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [tf.heroStart, tf.heroEnd],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: Brand.gold.withValues(alpha: 0.42),
-          width: 1.2,
-        ),
-      ),
-      child: Column(
-        children: [
-          Text(
-            'PAIR VERIFICATION NUMBER',
-            style: TextStyle(
-              color: tf.heroAccent,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.3,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
-            children: [
-              for (final g in groups)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.28),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.12),
-                    ),
-                  ),
-                  child: Text(
+    return Semantics(
+      label:
+          'Pair number: ${groups.map((g) => g.split('').join(' ')).join(', ')}',
+      excludeSemantics: true,
+      child: TfCard(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+        child: Column(
+          children: [
+            Text('Pair number', style: context.type.footnoteSecondary),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 16,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final g in groups)
+                  Text(
                     g,
                     style: monoStyle(
                       context,
-                      size: 17.5,
-                      color: Brand.gold,
+                      size: 30,
                       weight: FontWeight.w700,
-                      letterSpacing: 1.6,
+                      letterSpacing: 2,
+                      color: tf.inkPrimary,
                     ),
                   ),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

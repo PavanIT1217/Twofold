@@ -348,7 +348,7 @@ void main() {
       // 9. Family tab: open and close manual address sync dialog cleanly.
       await tester.tap(find.text('Family'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Connect by address'));
+      await scrollAndTap(tester, find.text('Connect by address'));
       await tester.pumpAndSettle();
       expect(find.text('Sync by Wi-Fi address'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
