@@ -16,6 +16,7 @@ import '../widgets/brand_mark.dart';
 import '../widgets/common.dart';
 import '../widgets/ios_primitives.dart';
 import 'category_screen.dart';
+import 'detail_host.dart';
 import 'readiness.dart';
 
 class VaultTab extends StatefulWidget {
@@ -47,6 +48,7 @@ class _VaultTabState extends State<VaultTab> {
       try {
         await showModalBottomSheet<void>(
           context: context,
+          useRootNavigator: true,
           showDragHandle: true,
           useSafeArea: true,
           builder: (context) => ListView(
@@ -344,6 +346,7 @@ class _ReadinessCard extends StatelessWidget {
   void _showChecklist(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
@@ -825,18 +828,24 @@ class _CategoryTile extends StatelessWidget {
 ItemTemplate templateFor(String type) =>
     templates.firstWhere((t) => t.type == type);
 
-void openItem(BuildContext context, VaultItem item) =>
-    Navigator.push(context, appRoute<void>(ItemDetailScreen(itemId: item.id)));
+void openItem(BuildContext context, VaultItem item) {
+  final pane = DetailHost.maybeOf(context);
+  if (pane != null) {
+    pane.value = item.id;
+    return;
+  }
+  Navigator.push(context, appRoute<void>(ItemDetailScreen(itemId: item.id)));
+}
 
 /// Picks a template (unless [type] is given) and opens the editor.
 Future<void> addItem(BuildContext context, {String? type}) async {
   final chosen = type ?? await pickTemplate(context);
   if (chosen == null || !context.mounted) return;
   final draft = AppScope.read(context).vault!.draft(chosen);
-  await Navigator.push(
+  await Navigator.of(
     context,
-    appRoute<void>(ItemEditScreen(item: draft, isNew: true), modal: true),
-  );
+    rootNavigator: true,
+  ).push(appRoute<void>(ItemEditScreen(item: draft, isNew: true), modal: true));
 }
 
 /// The "what are you adding?" sheet.
@@ -845,6 +854,7 @@ Future<String?> pickTemplate(
   Category? initialCategory,
 }) => showModalBottomSheet<String>(
   context: context,
+  useRootNavigator: true,
   isScrollControlled: true,
   showDragHandle: true,
   useSafeArea: true,
