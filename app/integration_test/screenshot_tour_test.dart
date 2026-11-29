@@ -282,7 +282,9 @@ void main() {
     await settle(1000);
     await shot('19_unlock');
 
-    await c.deleteEverything();
-    await settle(500);
+    if (!const bool.fromEnvironment('KEEP')) {
+      await c.deleteEverything();
+      await settle(500);
+    }
   });
 }

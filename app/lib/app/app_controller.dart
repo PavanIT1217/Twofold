@@ -11,6 +11,7 @@ import '../data/vault.dart';
 import '../data/vault_store.dart';
 import '../services/biometric_unlock.dart';
 import '../services/clipboard_guard.dart';
+import '../services/home_widgets.dart';
 import '../services/reminders.dart';
 import '../sync/lan_sync.dart';
 import '../sync/pairing.dart';
@@ -84,6 +85,7 @@ class AppController extends ChangeNotifier {
     required this.crypto,
     required this.store,
     BiometricUnlock? biometrics,
+    this.widgets = const HomeWidgets(),
     ReminderScheduler? reminders,
     DriveBackup? drive,
     this.enableLan = true,
@@ -96,6 +98,7 @@ class AppController extends ChangeNotifier {
   final TwofoldCrypto crypto;
   final VaultStore store;
   final BiometricUnlock biometrics;
+  final HomeWidgets widgets;
   late final ReminderScheduler reminders;
   final DriveBackup drive;
   final ClipboardGuard clipboard = ClipboardGuard();
@@ -166,6 +169,9 @@ class AppController extends ChangeNotifier {
     identityRecord = await store.readIdentity();
     settings = AppSettings.fromJson(await store.readSettings());
     if (await reminders.checkLaunchedFromNotification()) {
+      pendingShowUpcoming = true;
+    }
+    if (await widgets.takeLaunchAction() == 'upcoming') {
       pendingShowUpcoming = true;
     }
     stage = identityRecord == null ? AppStage.welcome : AppStage.locked;
@@ -468,7 +474,20 @@ class AppController extends ChangeNotifier {
 
   Future<void> _afterVaultChange() async {
     notifyListeners();
-    if (vault != null) await reminders.reschedule(vault!.items);
+    final v = vault;
+    if (v != null) {
+      await reminders.reschedule(v.items);
+      await widgets.update(v.items);
+    }
+  }
+
+  /// A widget, Control Center button or Siri shortcut opened the app to
+  /// show what's coming up.
+  Future<void> checkLaunchAction() async {
+    if (await widgets.takeLaunchAction() == 'upcoming') {
+      pendingShowUpcoming = true;
+      notifyListeners();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -715,6 +734,7 @@ class AppController extends ChangeNotifier {
     lock();
     await biometrics.disable();
     await reminders.reschedule(const []);
+    await widgets.clear();
     await store.deleteAll();
     identityRecord = null;
     settings = const AppSettings();

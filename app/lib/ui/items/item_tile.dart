@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../data/models.dart';
 import '../app_scope.dart';
-import '../home/readiness.dart';
+import '../../data/readiness.dart';
 import '../home/vault_tab.dart';
 import '../theme.dart';
 import '../widgets/common.dart';

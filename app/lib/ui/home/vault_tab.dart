@@ -17,7 +17,7 @@ import '../widgets/common.dart';
 import '../widgets/ios_primitives.dart';
 import 'category_screen.dart';
 import 'detail_host.dart';
-import 'readiness.dart';
+import '../../data/readiness.dart';
 
 class VaultTab extends StatefulWidget {
   const VaultTab({super.key});

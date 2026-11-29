@@ -1,26 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Two folded sheets: the family vault shared by two. Drawn on a 1024
+     grid (same as scripts/generate_icon.swift), scaled into the safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Adaptive icon safe-zone centered 64x64 brand mark scaled to 68dp inside 108dp canvas -->
-    <group
-        android:scaleX="1.0625"
-        android:scaleY="1.0625"
-        android:translateX="20"
-        android:translateY="20">
-        <path
-            android:fillColor="#F6EFE2"
-            android:pathData="M14,16h24l12,12v20a4,4 0,0 1,-4 4H18a4,4 0,0 1,-4 -4V20a4,4 0,0 1,4 -4z" />
-        <path
-            android:fillColor="#D9A441"
-            android:pathData="M38,16v8a4,4 0,0 0,4 4h8z" />
-        <path
-            android:fillColor="#1F3A5F"
-            android:pathData="M32,30a5,5 0,1 0,0 10a5,5 0,1 0,0 -10z" />
-        <path
-            android:fillColor="#1F3A5F"
-            android:pathData="M30,38h4l1.5,8h-7z" />
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group android:scaleX="0.62" android:scaleY="0.62" android:pivotX="512" android:pivotY="512">
+        <group android:translateX="440" android:translateY="520" android:rotation="-9.74">
+            <path android:fillColor="#E2AE4A" android:pathData="M-169,-270 L87,-270 L215,-142 L215,224 Q215,270 169,270 L-169,270 Q-215,270 -215,224 L-215,-224 Q-215,-270 -169,-270 Z" />
+        </group>
+        <group android:translateX="590" android:translateY="545" android:rotation="5.16">
+            <path android:fillColor="#FBF6EC" android:pathData="M-169,-270 L87,-270 L215,-142 L215,224 Q215,270 169,270 L-169,270 Q-215,270 -215,224 L-215,-224 Q-215,-270 -169,-270 Z" />
+            <path android:fillColor="#E0A93A" android:pathData="M87,-270 L87,-168 Q87,-142 113,-142 L215,-142 Z" />
+            <path android:fillColor="#1B355A" android:pathData="M-52,62 A52,52 0 1,0 52,62 A52,52 0 1,0 -52,62 Z M-26,90 L26,90 L44,200 L-44,200 Z" />
+        </group>
     </group>
 </vector>
