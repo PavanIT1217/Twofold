@@ -1,6 +1,7 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/cupertino.dart';
 
+import '../../backup/drive_backup.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -113,7 +114,9 @@ class _RestoreScreenState extends State<RestoreScreen> {
               ),
               TfSection(
                 header: 'Restore from',
-                children: apple ? [file, drive] : [drive, file],
+                children: apple || !DriveBackup.configured
+                    ? [file]
+                    : [drive, file],
               ),
               TfSection(
                 header: 'Lost your phone?',

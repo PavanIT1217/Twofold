@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../app/app_controller.dart';
+import '../../backup/drive_backup.dart';
 import '../../data/models.dart';
 import '../app_scope.dart';
 import '../onboarding/recovery_kit_screen.dart';
@@ -197,11 +198,17 @@ class SettingsTab extends StatelessWidget {
               ),
               TfSection(
                 header: 'Backup',
-                footer:
-                    'Backups are encrypted before they leave this phone. You '
-                    'need your master password or recovery key to restore one.',
-                children: apple
-                    ? [fileBackup, ...driveRows]
+                footer: apple
+                    ? 'Backups are encrypted before they leave this phone. Save '
+                          'one to iCloud Drive now and then. You need your master '
+                          'password or recovery key to restore it.'
+                    : 'Backups are encrypted before they leave this phone. You '
+                          'need your master password or recovery key to restore one.',
+                // Google Drive backup needs a Google OAuth client for the
+                // platform (not set up for iOS in 1.0); without one, people
+                // back up to a file (iCloud Drive, Files) instead.
+                children: apple || !DriveBackup.configured
+                    ? [fileBackup]
                     : [...driveRows, fileBackup],
               ),
               TfSection(
