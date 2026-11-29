@@ -332,6 +332,9 @@ class AppController extends ChangeNotifier {
 
   Future<bool> biometricsAvailable() => biometrics.available;
 
+  /// "Face ID", "Touch ID", "Fingerprint" and so on.
+  Future<String> biometricName() => biometrics.displayName;
+
   Future<void> setBiometrics(bool on) async {
     if (on) {
       await biometrics.enable(_identity!.secretKey.extractBytes());

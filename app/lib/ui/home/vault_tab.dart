@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/models.dart';
 import '../../data/templates.dart';
@@ -8,7 +10,9 @@ import '../items/item_detail_screen.dart';
 import '../items/item_edit_screen.dart';
 import '../items/item_tile.dart';
 import '../theme.dart';
+import '../widgets/brand_mark.dart';
 import '../widgets/common.dart';
+import '../widgets/ios_primitives.dart';
 import 'category_screen.dart';
 
 class VaultTab extends StatefulWidget {
@@ -43,17 +47,25 @@ class _VaultTabState extends State<VaultTab> {
           builder: (context) => SafeArea(
             child: ListView(
               shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
               children: [
-                Text('Coming up', style: displaySerif(context, size: 24)),
-                const SizedBox(height: 12),
+                Text('Coming up', style: displaySerif(context, size: 26)),
+                const SizedBox(height: 14),
                 if (upcoming.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Text('Nothing is due in the next 45 days.'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Text(
+                      'Nothing is due in the next 45 days.',
+                      style: TextStyle(color: context.tf.inkSecondary),
+                    ),
                   )
                 else
-                  for (final u in upcoming) _UpcomingTile(upcoming: u),
+                  InsetGroup(
+                    dividerIndent: 68,
+                    children: [
+                      for (final u in upcoming) _UpcomingRow(upcoming: u),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -67,7 +79,9 @@ class _VaultTabState extends State<VaultTab> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final vault = app.vault!;
+    final tf = context.tf;
+    final vault = app.vault;
+    if (vault == null) return const SizedBox.shrink();
     final items = vault.items;
     final canEdit = vault.myRole.canEdit;
     final query = _query.trim().toLowerCase();
@@ -84,123 +98,300 @@ class _VaultTabState extends State<VaultTab> {
       counts.update(i.template.category, (n) => n + 1, ifAbsent: () => 1);
     }
 
+    final statusText = app.syncing
+        ? 'Syncing with family…'
+        : app.lastSyncAt != null
+        ? 'Encrypted · Synced ${timeAgo(app.lastSyncAt!)}'
+        : app.nearby.isNotEmpty
+        ? 'Encrypted · ${app.nearby.length} nearby on Wi-Fi'
+        : 'Encrypted on this device';
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          vault.roster.vaultName,
-          style: displaySerif(context, size: 26),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Sync with family phones',
-            onPressed: app.syncing ? null : app.syncNow,
-            icon: app.syncing
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.sync),
-          ),
-          IconButton(
-            tooltip: 'Lock',
-            onPressed: app.lock,
-            icon: const Icon(Icons.lock_outline),
-          ),
-        ],
-      ),
-      floatingActionButton: canEdit
-          ? FloatingActionButton.extended(
-              heroTag: 'add-item',
-              onPressed: () => addItem(context),
-              icon: const Icon(Icons.add),
-              label: const Text('Add'),
-            )
-          : null,
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-        children: [
-          SearchBar(
-            controller: _search,
-            hintText: 'Search the vault',
-            leading: const Icon(Icons.search),
-            elevation: const WidgetStatePropertyAll(0),
-            onChanged: (v) => setState(() => _query = v),
-            trailing: [
-              if (_query.isNotEmpty)
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => setState(() {
-                    _search.clear();
-                    _query = '';
-                  }),
-                ),
-            ],
-          ),
-          if (app.corruptedRecordCount > 0) ...[
-            const SizedBox(height: 12),
-            Card(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: ListTile(
-                leading: Icon(
-                  Icons.warning_amber_rounded,
-                  color: Theme.of(context).colorScheme.onErrorContainer,
-                ),
-                title: Text(
-                  '${app.corruptedRecordCount} damaged '
-                  '${app.corruptedRecordCount == 1 ? 'record was' : 'records were'} skipped',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: Text(
-                  'Sync with a paired phone or restore from backup to recover.',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
+      body: SafeArea(
+        bottom: false,
+        child: ResponsiveBody(
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              vault.roster.vaultName,
+                              style: displaySerif(context, size: 30),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 5),
+                            Row(
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: app.syncing ? tf.gold : tf.ok,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    statusText,
+                                    style: TextStyle(
+                                      color: tf.inkSecondary,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleActionButton(
+                            tooltip: 'Sync with family phones',
+                            icon: CupertinoIcons.arrow_2_circlepath,
+                            busy: app.syncing,
+                            onPressed: app.syncing ? null : app.syncNow,
+                          ),
+                          const SizedBox(width: 8),
+                          CircleActionButton(
+                            tooltip: 'Lock',
+                            icon: CupertinoIcons.lock_fill,
+                            onPressed: app.lock,
+                          ),
+                          if (canEdit) ...[
+                            const SizedBox(width: 8),
+                            HeaderPillButton(
+                              icon: Icons.add_rounded,
+                              label: 'Add',
+                              onPressed: () => addItem(context),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ],
-          if (query.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            if (results.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: Text('Nothing matches.')),
-              )
-            else
-              for (final item in results) ItemTile(item: item),
-          ] else if (items.isEmpty) ...[
-            _EmptyVault(canEdit: canEdit),
-          ] else ...[
-            for (final item in readFirst) ...[
-              const SizedBox(height: 12),
-              _PinnedCard(item: item),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 2, 20, 112),
+                sliver: SliverList.list(
+                  children: [
+                    SearchBar(
+                      controller: _search,
+                      hintText: 'Search the vault',
+                      leading: Icon(
+                        CupertinoIcons.search,
+                        size: 18,
+                        color: tf.inkSecondary,
+                      ),
+                      onChanged: (v) => setState(() => _query = v),
+                      trailing: [
+                        if (_query.isNotEmpty)
+                          IconButton(
+                            icon: Icon(
+                              Icons.close,
+                              size: 18,
+                              color: tf.inkSecondary,
+                            ),
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _search.clear();
+                                _query = '';
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                    if (app.corruptedRecordCount > 0) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: tf.dangerSoft,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: tf.danger.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              CupertinoIcons.exclamationmark_triangle_fill,
+                              color: tf.danger,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${app.corruptedRecordCount} damaged '
+                                    '${app.corruptedRecordCount == 1 ? 'record was' : 'records were'} skipped',
+                                    style: TextStyle(
+                                      color: tf.danger,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Sync with a paired phone or restore from backup to recover.',
+                                    style: TextStyle(
+                                      color: tf.inkPrimary,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (query.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      if (results.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 40),
+                          child: Column(
+                            children: [
+                              Icon(
+                                CupertinoIcons.search,
+                                size: 32,
+                                color: tf.inkTertiary,
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Nothing matches.',
+                                style: TextStyle(
+                                  color: tf.inkSecondary,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        InsetGroup(
+                          dividerIndent: 68,
+                          children: [
+                            for (final item in results)
+                              ItemTile(item: item, grouped: true),
+                          ],
+                        ),
+                    ] else if (items.isEmpty) ...[
+                      _EmptyVault(canEdit: canEdit),
+                    ] else ...[
+                      if (readFirst.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        if (readFirst.length == 1)
+                          _PinnedCard(item: readFirst.first)
+                        else
+                          SizedBox(
+                            height: 112,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: readFirst.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 10),
+                              itemBuilder: (context, i) => SizedBox(
+                                width: 290,
+                                child: _PinnedCard(item: readFirst[i]),
+                              ),
+                            ),
+                          ),
+                      ],
+                      if (upcoming.isNotEmpty) ...[
+                        SectionHeader(
+                          'Coming up',
+                          trailing: Text(
+                            '${upcoming.length} due soon',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: tf.gold,
+                            ),
+                          ),
+                        ),
+                        InsetGroup(
+                          dividerIndent: 68,
+                          children: [
+                            for (final u in upcoming.take(5))
+                              _UpcomingRow(upcoming: u),
+                          ],
+                        ),
+                      ],
+                      SectionHeader(
+                        'Categories',
+                        trailing: Text(
+                          '${items.length} ${items.length == 1 ? 'item' : 'items'}',
+                          style: monoStyle(
+                            context,
+                            size: 12,
+                            color: tf.inkTertiary,
+                          ),
+                        ),
+                      ),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final cols = constraints.maxWidth >= 540 ? 3 : 2;
+                          const gap = 10.0;
+                          final tileWidth =
+                              (constraints.maxWidth - gap * (cols - 1)) / cols;
+                          final visibleCategories = [
+                            for (final c in Category.values)
+                              if ((counts[c] ?? 0) > 0) c,
+                          ];
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: [
+                              for (final c in visibleCategories)
+                                SizedBox(
+                                  width: tileWidth,
+                                  child: _CategoryCard(
+                                    category: c,
+                                    count: counts[c]!,
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                      const SectionHeader('Recently changed'),
+                      InsetGroup(
+                        dividerIndent: 68,
+                        children: [
+                          for (final item in items.take(6))
+                            ItemTile(item: item, grouped: true),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ],
-            if (upcoming.isNotEmpty) ...[
-              const SectionHeader('Coming up'),
-              for (final u in upcoming.take(5)) _UpcomingTile(upcoming: u),
-            ],
-            const SectionHeader('Categories'),
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.9,
-              children: [
-                for (final c in Category.values)
-                  if ((counts[c] ?? 0) > 0)
-                    _CategoryCard(category: c, count: counts[c]!),
-              ],
-            ),
-            const SectionHeader('Recently changed'),
-            for (final item in items.take(6)) ItemTile(item: item),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -212,32 +403,122 @@ class _EmptyVault extends StatelessWidget {
   final bool canEdit;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 8),
-    child: Column(
-      children: [
-        const Text('🗂️', style: TextStyle(fontSize: 48)),
-        const SizedBox(height: 12),
-        Text('Your vault is empty', style: displaySerif(context, size: 26)),
-        const SizedBox(height: 8),
-        Text(
-          canEdit
-              ? 'Start with the things your family would need first: health insurance, '
-                    'bank accounts, and a "Read this first" note.'
-              : 'Items your family adds will appear here after the next sync.',
-          textAlign: TextAlign.center,
-        ),
-        if (canEdit) ...[
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: () => addItem(context, type: 'read_first'),
-            icon: const Icon(Icons.push_pin_outlined),
-            label: const Text('Write "Read this first"'),
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return Padding(
+      padding: const EdgeInsets.only(top: 28),
+      child: Column(
+        children: [
+          const TwofoldEmblem(size: 62),
+          const SizedBox(height: 16),
+          Text('Your vault is empty', style: displaySerif(context, size: 28)),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              canEdit
+                  ? 'Start with the essentials your family would look for first. Everything stays encrypted on this phone.'
+                  : 'Items your family adds will appear here after the next Wi-Fi sync.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: tf.inkSecondary,
+                fontSize: 14.5,
+                height: 1.48,
+              ),
+            ),
           ),
+          if (canEdit) ...[
+            const SizedBox(height: 24),
+            InsetGroup(
+              dividerIndent: 66,
+              children: [
+                _StarterRow(
+                  category: Category.notes,
+                  title: 'Write "Read this first"',
+                  subtitle: 'Who to call & where the originals are kept',
+                  onTap: () => addItem(context, type: 'read_first'),
+                ),
+                _StarterRow(
+                  category: Category.insurance,
+                  title: 'Add health or life insurance',
+                  subtitle: 'Policy number, helpline & cashless e-card',
+                  onTap: () => addItem(context, type: 'health_insurance'),
+                ),
+                _StarterRow(
+                  category: Category.banking,
+                  title: 'Add primary bank account',
+                  subtitle: 'Account number, nominee & branch details',
+                  onTap: () => addItem(context, type: 'bank_account'),
+                ),
+                _StarterRow(
+                  category: Category.passwords,
+                  title: 'Save a shared login',
+                  subtitle: 'With built-in strong password generator',
+                  onTap: () => addItem(context, type: 'login'),
+                ),
+              ],
+            ),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
+}
+
+class _StarterRow extends StatelessWidget {
+  const _StarterRow({
+    required this.category,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final Category category;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return InkWell(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onTap();
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            CategoryBadge(category: category, size: 38, iconSize: 18),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: tf.inkPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.15,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(color: tf.inkSecondary, fontSize: 12.5),
+                  ),
+                ],
+              ),
+            ),
+            Icon(CupertinoIcons.chevron_right, size: 16, color: tf.inkTertiary),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _PinnedCard extends StatelessWidget {
@@ -246,67 +527,177 @@ class _PinnedCard extends StatelessWidget {
   final VaultItem item;
 
   @override
-  Widget build(BuildContext context) => Card(
-    color: Brand.navy,
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      leading: const Icon(Icons.push_pin, color: Brand.gold),
-      title: Text(
-        item.title.isEmpty ? 'Read this first' : item.title,
-        style: const TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return PressScale(
+      haptic: true,
+      onTap: () => openItem(context, item),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [tf.heroStart, tf.heroEnd],
+          ),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: context.isDark ? 0.35 : 0.16,
+              ),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(21),
+          child: Stack(
+            children: [
+              const Positioned(
+                top: 0,
+                right: 0,
+                child: FoldedCornerAccent(size: 26, color: Brand.gold),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 26, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          CupertinoIcons.pin_fill,
+                          size: 12,
+                          color: tf.heroAccent,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          item.type == 'read_first'
+                              ? 'PINNED · EMERGENCY'
+                              : 'PINNED',
+                          style: TextStyle(
+                            color: tf.heroAccent,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      item.title.isEmpty ? 'Read this first' : item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: displaySerif(context, size: 21, color: tf.heroFg),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.notes.isNotEmpty
+                          ? item.notes
+                          : item.whatToDo.isNotEmpty
+                          ? item.whatToDo
+                          : 'Tap to open',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: tf.heroMuted, fontSize: 13.5),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      subtitle: Text(
-        item.notes.isEmpty ? 'Tap to open' : item.notes,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Color(0xFFC9D6EA)),
-      ),
-      onTap: () => openItem(context, item),
-    ),
-  );
+    );
+  }
 }
 
-class _UpcomingTile extends StatelessWidget {
-  const _UpcomingTile({required this.upcoming});
+class _UpcomingRow extends StatelessWidget {
+  const _UpcomingRow({required this.upcoming});
 
   final Upcoming upcoming;
 
   @override
   Widget build(BuildContext context) {
+    final tf = context.tf;
     final days = upcoming.daysFrom(DateTime.now());
     final when = switch (days) {
       0 => 'today',
       1 => 'tomorrow',
       _ => 'in $days days',
     };
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Card(
-        child: ListTile(
-          leading: CircleAvatar(
-            backgroundColor: days <= 7
-                ? Brand.gold
-                : Theme.of(context).colorScheme.surfaceContainerHighest,
-            child: Text(
-              '$days',
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: Brand.ink,
+    final badgeBg = days <= 7
+        ? tf.dangerSoft
+        : days <= 21
+        ? tf.goldSoft
+        : tf.surfaceSubtle;
+    final badgeFg = days <= 7
+        ? tf.danger
+        : days <= 21
+        ? tf.gold
+        : tf.inkPrimary;
+
+    return InkWell(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        openItem(context, upcoming.item);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                days == 0 ? 'NOW' : '${days}d',
+                style: monoStyle(
+                  context,
+                  size: days == 0 ? 11 : 13.5,
+                  color: badgeFg,
+                  weight: FontWeight.w700,
+                ),
               ),
             ),
-          ),
-          title: Text(
-            upcoming.item.title.isEmpty
-                ? upcoming.item.template.label
-                : upcoming.item.title,
-          ),
-          subtitle: Text(
-            '${upcoming.fieldLabel} $when · ${formatDate(upcoming.date)}',
-          ),
-          onTap: () => openItem(context, upcoming.item),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    upcoming.item.title.isEmpty
+                        ? upcoming.item.template.label
+                        : upcoming.item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tf.inkPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.15,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${upcoming.fieldLabel} $when · ${formatDate(upcoming.date)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: tf.inkSecondary, fontSize: 12.5),
+                  ),
+                ],
+              ),
+            ),
+            Icon(CupertinoIcons.chevron_right, size: 16, color: tf.inkTertiary),
+          ],
         ),
       ),
     );
@@ -320,34 +711,52 @@ class _CategoryCard extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return PressScale(
+      haptic: true,
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute<void>(
-          builder: (_) => CategoryScreen(category: category),
-        ),
+        appRoute<void>(CategoryScreen(category: category)),
       ),
-      child: Padding(
+      child: Container(
         padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: tf.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: tf.hairline),
+          boxShadow: [
+            BoxShadow(
+              color: tf.shadow,
+              blurRadius: 12,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
         child: Row(
           children: [
-            Text(category.emoji, style: const TextStyle(fontSize: 26)),
-            const SizedBox(width: 12),
+            CategoryBadge(category: category, size: 38, iconSize: 18),
+            const SizedBox(width: 11),
             Expanded(
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     category.label,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tf.inkPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                      letterSpacing: -0.15,
+                    ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     '$count ${count == 1 ? 'item' : 'items'}',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: monoStyle(context, size: 12, color: tf.inkSecondary),
                   ),
                 ],
               ),
@@ -355,14 +764,12 @@ class _CategoryCard extends StatelessWidget {
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-void openItem(BuildContext context, VaultItem item) => Navigator.push(
-  context,
-  MaterialPageRoute<void>(builder: (_) => ItemDetailScreen(itemId: item.id)),
-);
+void openItem(BuildContext context, VaultItem item) =>
+    Navigator.push(context, appRoute<void>(ItemDetailScreen(itemId: item.id)));
 
 /// Picks a template (unless [type] is given) and opens the editor.
 Future<void> addItem(BuildContext context, {String? type}) async {
@@ -371,41 +778,95 @@ Future<void> addItem(BuildContext context, {String? type}) async {
   final draft = AppScope.read(context).vault!.draft(chosen);
   await Navigator.push(
     context,
-    MaterialPageRoute<void>(
-      builder: (_) => ItemEditScreen(item: draft, isNew: true),
-    ),
+    appRoute<void>(ItemEditScreen(item: draft, isNew: true)),
   );
 }
 
-Future<String?> pickTemplate(BuildContext context) =>
-    showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.75,
-        builder: (context, scroll) => ListView(
-          controller: scroll,
-          padding: const EdgeInsets.only(bottom: 24),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text(
-                'What are you adding?',
-                style: displaySerif(context, size: 24),
-              ),
+Future<String?> pickTemplate(
+  BuildContext context, {
+  Category? initialCategory,
+}) => showModalBottomSheet<String>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (context) {
+    final tf = context.tf;
+    final categories = initialCategory == null
+        ? Category.values
+        : [initialCategory];
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: initialCategory == null ? 0.8 : 0.55,
+      maxChildSize: 0.92,
+      builder: (context, scroll) => ListView(
+        controller: scroll,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+        children: [
+          Text('What are you adding?', style: displaySerif(context, size: 26)),
+          const SizedBox(height: 4),
+          Text(
+            'Choose a template tailored for family records.',
+            style: TextStyle(color: tf.inkSecondary, fontSize: 14),
+          ),
+          for (final c in categories) ...[
+            SectionHeader(c.label),
+            InsetGroup(
+              dividerIndent: 62,
+              children: [
+                for (final t in templates.where((t) => t.category == c))
+                  InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.pop(context, t.type);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          CategoryBadge(category: c, size: 34, iconSize: 16),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  t.label,
+                                  style: TextStyle(
+                                    color: tf.inkPrimary,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (t.titleHint.isNotEmpty) ...[
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    t.titleHint,
+                                    style: TextStyle(
+                                      color: tf.inkSecondary,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            CupertinoIcons.chevron_right,
+                            size: 16,
+                            color: tf.inkTertiary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            for (final c in Category.values) ...[
-              SectionHeader('${c.emoji}  ${c.label}'),
-              for (final t in templates.where((t) => t.category == c))
-                ListTile(
-                  title: Text(t.label),
-                  subtitle: t.titleHint.isEmpty ? null : Text(t.titleHint),
-                  onTap: () => Navigator.pop(context, t.type),
-                ),
-            ],
           ],
-        ),
+        ],
       ),
     );
+  },
+);

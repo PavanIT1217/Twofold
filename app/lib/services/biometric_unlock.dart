@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
@@ -58,6 +62,26 @@ class BiometricUnlock {
       return enrolled.isNotEmpty;
     } on Object {
       return false;
+    }
+  }
+
+  /// What people call this phone's biometrics, e.g. "Face ID".
+  Future<String> get displayName async {
+    final apple = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
+    try {
+      final types = await LocalAuthentication().getAvailableBiometrics();
+      if (apple) {
+        if (types.contains(BiometricType.iris)) return 'Optic ID';
+        if (types.contains(BiometricType.fingerprint)) return 'Touch ID';
+        return 'Face ID';
+      }
+      if (types.contains(BiometricType.face) &&
+          !types.contains(BiometricType.fingerprint)) {
+        return 'Face Unlock';
+      }
+      return 'Fingerprint';
+    } on Object {
+      return apple ? 'Face ID' : 'Fingerprint';
     }
   }
 

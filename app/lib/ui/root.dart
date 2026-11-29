@@ -6,10 +6,13 @@ import 'home/home_shell.dart';
 import 'onboarding/join_screen.dart';
 import 'onboarding/recovery_kit_screen.dart';
 import 'onboarding/welcome_screen.dart';
+import 'theme.dart';
 import 'unlock_screen.dart';
+import 'widgets/brand_mark.dart';
 
-/// Picks the screen for the app's current stage, and locks the vault when
-/// the app has been in the background longer than the auto-lock time.
+/// Picks the screen for the app's current stage, animates cleanly between
+/// locked and unlocked states, and locks the vault when the app has been in
+/// the background longer than the auto-lock time.
 class Root extends StatefulWidget {
   const Root({super.key});
 
@@ -56,18 +59,63 @@ class _RootState extends State<Root> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final Widget screen;
     if (app.pendingRecoveryKey != null &&
         (app.stage == AppStage.open || app.stage == AppStage.joining)) {
-      return const RecoveryKitScreen(firstTime: true);
+      screen = const RecoveryKitScreen(
+        key: ValueKey('recovery_kit'),
+        firstTime: true,
+      );
+    } else {
+      screen = switch (app.stage) {
+        AppStage.loading => const _LaunchSplash(key: ValueKey('loading')),
+        AppStage.welcome => const WelcomeScreen(key: ValueKey('welcome')),
+        AppStage.locked => const UnlockScreen(key: ValueKey('locked')),
+        AppStage.joining => const JoinScreen(key: ValueKey('joining')),
+        AppStage.open => const HomeShell(key: ValueKey('open')),
+      };
     }
-    return switch (app.stage) {
-      AppStage.loading => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 320),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.985, end: 1.0).animate(animation),
+          child: child,
+        ),
       ),
-      AppStage.welcome => const WelcomeScreen(),
-      AppStage.locked => const UnlockScreen(),
-      AppStage.joining => const JoinScreen(),
-      AppStage.open => const HomeShell(),
-    };
+      child: screen,
+    );
+  }
+}
+
+class _LaunchSplash extends StatelessWidget {
+  const _LaunchSplash({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: Brand.ink,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TwofoldEmblem(size: 72),
+            SizedBox(height: 20),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Brand.gold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

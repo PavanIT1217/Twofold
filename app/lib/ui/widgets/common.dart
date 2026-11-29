@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../backup/drive_backup.dart';
@@ -6,8 +8,10 @@ import '../../core/crypto/errors.dart';
 import '../../core/crypto/password_generator.dart';
 import '../../sync/secure_channel.dart';
 import '../app_scope.dart';
+import '../theme.dart';
+import 'ios_primitives.dart';
 
-/// A password field with a show/hide toggle.
+/// A password field with a clean show/hide toggle and tactile feedback.
 class PasswordField extends StatefulWidget {
   const PasswordField({
     super.key,
@@ -17,9 +21,13 @@ class PasswordField extends StatefulWidget {
     this.onSubmitted,
     this.validator,
     this.helper,
+    this.autofillHints = const [AutofillHints.password],
+    this.textInputAction,
   });
 
   final TextEditingController controller;
+  final Iterable<String>? autofillHints;
+  final TextInputAction? textInputAction;
   final String label;
   final bool autofocus;
   final ValueChanged<String>? onSubmitted;
@@ -41,6 +49,8 @@ class _PasswordFieldState extends State<PasswordField> {
     autocorrect: false,
     enableSuggestions: false,
     keyboardType: TextInputType.visiblePassword,
+    autofillHints: widget.autofillHints,
+    textInputAction: widget.textInputAction,
     onFieldSubmitted: widget.onSubmitted,
     validator: widget.validator,
     decoration: InputDecoration(
@@ -48,11 +58,15 @@ class _PasswordFieldState extends State<PasswordField> {
       helperText: widget.helper,
       helperMaxLines: 3,
       suffixIcon: IconButton(
-        tooltip: _hidden ? 'Show' : 'Hide',
+        tooltip: _hidden ? 'Show password' : 'Hide password',
         icon: Icon(
-          _hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          _hidden ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
+          size: 20,
         ),
-        onPressed: () => setState(() => _hidden = !_hidden),
+        onPressed: () {
+          HapticFeedback.selectionClick();
+          setState(() => _hidden = !_hidden);
+        },
       ),
     ),
   );
@@ -91,6 +105,7 @@ class _BusyButtonState extends State<BusyButton> {
   bool _busy = false;
 
   Future<void> _run() async {
+    HapticFeedback.mediumImpact();
     setState(() => _busy = true);
     // Let the spinner paint before slow work (key derivation) starts.
     await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -102,35 +117,59 @@ class _BusyButtonState extends State<BusyButton> {
   }
 
   @override
-  Widget build(BuildContext context) => FilledButton.icon(
-    onPressed: widget.onPressed == null || _busy ? null : _run,
-    icon: _busy
-        ? const SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-        : Icon(widget.icon ?? Icons.arrow_forward),
-    label: Text(widget.label),
-  );
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    final onPressed = widget.onPressed == null || _busy ? null : _run;
+    if (_busy) {
+      return FilledButton(
+        onPressed: null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CupertinoActivityIndicator(color: tf.inkSecondary, radius: 9),
+            const SizedBox(width: 10),
+            Text(widget.label),
+          ],
+        ),
+      );
+    }
+    if (widget.icon == null) {
+      return FilledButton(onPressed: onPressed, child: Text(widget.label));
+    }
+    return FilledButton.icon(
+      onPressed: onPressed,
+      icon: Icon(widget.icon, size: 19),
+      label: Text(widget.label),
+    );
+  }
 }
 
-/// A small heading above a group of settings or fields.
+/// An iOS section header above a grouped list.
 class SectionHeader extends StatelessWidget {
-  const SectionHeader(this.text, {super.key});
+  const SectionHeader(this.text, {super.key, this.trailing});
 
   final String text;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
-    child: Text(
-      text.toUpperCase(),
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-        letterSpacing: 1.2,
-        fontWeight: FontWeight.w700,
-        color: Theme.of(context).colorScheme.secondary,
-      ),
+    padding: const EdgeInsets.fromLTRB(16, 24, 16, 7),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              text.toUpperCase(),
+              style: context.type.footnoteSecondary.copyWith(
+                letterSpacing: 0.1,
+              ),
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
     ),
   );
 }
@@ -144,49 +183,204 @@ String formatError(Object error) => switch (error) {
   _ => '$error',
 };
 
-/// Shows an error in a snack bar with a readable message.
+/// Shows an error in a floating pill toast with haptic feedback.
 void showError(BuildContext context, Object error) {
+  HapticFeedback.heavyImpact();
+  final msg = formatError(error);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(formatError(error))));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: context.tf.danger,
+        duration: const Duration(seconds: 4),
+      ),
+    );
 }
 
 void showMessage(BuildContext context, String message) {
+  HapticFeedback.lightImpact();
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(milliseconds: 2600),
+      ),
+    );
 }
 
+/// Asks before doing something. An iOS alert on Apple platforms, a
+/// Material dialog elsewhere.
 Future<bool> confirm(
   BuildContext context, {
   required String title,
   required String message,
   required String action,
   bool destructive = false,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
+}) async {
+  if (destructive) HapticFeedback.mediumImpact();
+  if (isApple(context)) {
+    return await showCupertinoDialog<bool>(
+          context: context,
+          builder: (context) => CupertinoAlertDialog(
+            title: Text(title),
+            content: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(message),
+            ),
+            actions: [
+              CupertinoDialogAction(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              CupertinoDialogAction(
+                isDestructiveAction: destructive,
+                isDefaultAction: !destructive,
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(action),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+  final tf = context.tf;
+  return await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(64, 44),
+                backgroundColor: destructive ? tf.danger : tf.accent,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(action),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+}
+
+/// Asks for one line of text, e.g. a new vault name.
+Future<String?> promptText(
+  BuildContext context, {
+  required String title,
+  String? message,
+  String initial = '',
+  String placeholder = '',
+  String action = 'Save',
+}) => showAdaptiveDialog<String>(
+  context: context,
+  builder: (_) => _PromptDialog(
+    title: title,
+    message: message,
+    initial: initial,
+    placeholder: placeholder,
+    action: action,
+  ),
+);
+
+class _PromptDialog extends StatefulWidget {
+  const _PromptDialog({
+    required this.title,
+    required this.message,
+    required this.initial,
+    required this.placeholder,
+    required this.action,
+  });
+
+  final String title;
+  final String? message;
+  final String initial;
+  final String placeholder;
+  final String action;
+
+  @override
+  State<_PromptDialog> createState() => _PromptDialogState();
+}
+
+class _PromptDialogState extends State<_PromptDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.pop(context, _controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    if (isApple(context)) {
+      return CupertinoAlertDialog(
+        title: Text(widget.title),
+        content: Column(
+          children: [
+            if (widget.message != null) ...[
+              const SizedBox(height: 4),
+              Text(widget.message!),
+            ],
+            const SizedBox(height: 12),
+            CupertinoTextField(
+              controller: _controller,
+              autofocus: true,
+              placeholder: widget.placeholder,
+              textCapitalization: TextCapitalization.sentences,
+              clearButtonMode: OverlayVisibilityMode.editing,
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
-          FilledButton(
-            style: destructive
-                ? FilledButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.error,
-                  )
-                : null,
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: _submit,
+            child: Text(widget.action),
+          ),
+        ],
+      );
+    }
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.message != null) Text(widget.message!),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            decoration: InputDecoration(hintText: widget.placeholder),
+            onSubmitted: (_) => _submit(),
           ),
         ],
       ),
-    ) ??
-    false;
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(onPressed: _submit, child: Text(widget.action)),
+      ],
+    );
+  }
+}
 
 /// Formats a date as e.g. "15 Mar 2027".
 String formatDate(DateTime d) {
@@ -216,55 +410,79 @@ String timeAgo(DateTime t, [DateTime? now]) {
   return formatDate(t);
 }
 
-/// Live strength indicator for a new master password.
+/// Four-segment animated strength indicator for a new master password.
 class PasswordStrengthBar extends StatelessWidget {
   const PasswordStrengthBar({super.key, required this.controller});
 
   final TextEditingController controller;
 
   @override
-  Widget build(BuildContext context) =>
-      ValueListenableBuilder<TextEditingValue>(
-        valueListenable: controller,
-        builder: (context, value, _) {
-          final text = value.text;
-          if (text.isEmpty) return const SizedBox.shrink();
-          final strength = evaluatePasswordStrength(text);
-          final color = switch (strength) {
-            PasswordStrength.weak => Theme.of(context).colorScheme.error,
-            PasswordStrength.fair => Colors.orange.shade700,
-            PasswordStrength.good => Colors.teal.shade600,
-            PasswordStrength.strong => Colors.green.shade700,
-          };
-          return Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: strength.progress,
-                      minHeight: 6,
-                      color: color,
-                    ),
-                  ),
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final text = value.text;
+        if (text.isEmpty) return const SizedBox.shrink();
+        final strength = evaluatePasswordStrength(text);
+        final activeSegments = switch (strength) {
+          PasswordStrength.weak => 1,
+          PasswordStrength.fair => 2,
+          PasswordStrength.good => 3,
+          PasswordStrength.strong => 4,
+        };
+        final color = switch (strength) {
+          PasswordStrength.weak => tf.danger,
+          PasswordStrength.fair => tf.warning,
+          PasswordStrength.good => tf.gold,
+          PasswordStrength.strong => tf.ok,
+        };
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    for (var i = 0; i < 4; i++) ...[
+                      Expanded(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: i < activeSegments
+                                ? color
+                                : tf.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                      ),
+                      if (i < 3) const SizedBox(width: 5),
+                    ],
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Text(
-                  strength.label,
-                  style: Theme.of(context).textTheme.labelMedium
-                      ?.copyWith(color: color, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                strength.label,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: color,
+                  fontWeight: FontWeight.w600,
                 ),
-              ],
-            ),
-          );
-        },
-      );
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Opens an external URL (website, phone dialer) without triggering auto-lock.
 Future<void> openExternalUri(BuildContext context, Uri uri) async {
+  HapticFeedback.lightImpact();
   final app = AppScope.read(context);
   final launched = await app.whileAway(
     () => launchUrl(uri, mode: LaunchMode.externalApplication),

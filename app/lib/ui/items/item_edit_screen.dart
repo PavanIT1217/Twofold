@@ -1,4 +1,5 @@
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,7 +8,9 @@ import '../../data/models.dart';
 import '../../data/templates.dart';
 import '../../services/reminders.dart';
 import '../app_scope.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/ios_primitives.dart';
 import 'attachment_view.dart';
 
 /// Largest attachment Twofold accepts, to keep syncing and backups quick.
@@ -98,6 +101,7 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    HapticFeedback.mediumImpact();
     final app = AppScope.read(context);
     final navigator = Navigator.of(context);
     final fields = {
@@ -146,6 +150,7 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
       );
 
   Future<void> _addAttachment(String source) async {
+    HapticFeedback.lightImpact();
     final app = AppScope.read(context);
     try {
       Uint8ListAndName? picked;
@@ -213,6 +218,7 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
   }
 
   Future<void> _pickDate(String key) async {
+    HapticFeedback.selectionClick();
     final current = parseFieldDate(_fields[key]!.text) ?? DateTime.now();
     final picked = await showDatePicker(
       context: context,
@@ -228,6 +234,7 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
   }
 
   Widget _fieldInput(FieldSpec f) {
+    final tf = context.tf;
     final controller = _fields[f.key]!;
     switch (f.kind) {
       case FieldKind.date:
@@ -237,35 +244,54 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
           children: [
             InkWell(
               onTap: () => _pickDate(f.key),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
               child: InputDecorator(
                 decoration: InputDecoration(
                   labelText: f.label,
                   suffixIcon: controller.text.isEmpty
-                      ? const Icon(Icons.calendar_today_outlined)
+                      ? Icon(
+                          CupertinoIcons.calendar,
+                          size: 19,
+                          color: tf.inkSecondary,
+                        )
                       : IconButton(
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(Icons.close, size: 18),
                           onPressed: () => setState(() {
                             controller.clear();
                             _dirty = true;
                           }),
                         ),
                 ),
-                child: Text(date == null ? 'Not set' : formatDate(date)),
+                child: Text(
+                  date == null ? 'Not set' : formatDate(date),
+                  style: TextStyle(
+                    color: date == null ? tf.inkTertiary : tf.inkPrimary,
+                    fontSize: 15,
+                  ),
+                ),
               ),
             ),
             if (date != null)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                value: _reminderFields.contains(f.key),
-                onChanged: (v) => setState(() {
-                  v!
-                      ? _reminderFields.add(f.key)
-                      : _reminderFields.remove(f.key);
-                  _dirty = true;
-                }),
-                title: const Text('Remind us 30, 7 and 1 days before'),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: SwitchListTile.adaptive(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  dense: true,
+                  value: _reminderFields.contains(f.key),
+                  onChanged: (v) {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      v
+                          ? _reminderFields.add(f.key)
+                          : _reminderFields.remove(f.key);
+                      _dirty = true;
+                    });
+                  },
+                  title: Text(
+                    'Remind us 30, 7 and 1 days before',
+                    style: TextStyle(color: tf.inkSecondary, fontSize: 13.5),
+                  ),
+                ),
               ),
           ],
         );
@@ -277,6 +303,7 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
           obscureText: hidden,
           autocorrect: false,
           enableSuggestions: false,
+          style: hidden ? null : monoStyle(context, size: 15),
           onChanged: (_) => _changed(),
           decoration: InputDecoration(
             labelText: f.label,
@@ -286,8 +313,13 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
                 if (canGenerate)
                   IconButton(
                     tooltip: 'Generate strong password',
-                    icon: const Icon(Icons.auto_awesome_outlined),
+                    icon: Icon(
+                      CupertinoIcons.sparkles,
+                      size: 19,
+                      color: tf.gold,
+                    ),
                     onPressed: () {
+                      HapticFeedback.mediumImpact();
                       final generated = AppScope.read(context).crypto.passwords
                           .generate();
                       controller.text = generated;
@@ -303,10 +335,14 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
                     hidden
                         ? Icons.visibility_outlined
                         : Icons.visibility_off_outlined,
+                    size: 20,
                   ),
-                  onPressed: () => setState(
-                    () => hidden ? _hidden.remove(f.key) : _hidden.add(f.key),
-                  ),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    setState(
+                      () => hidden ? _hidden.remove(f.key) : _hidden.add(f.key),
+                    );
+                  },
                 ),
               ],
             ),
@@ -347,8 +383,32 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
     }
   }
 
+  Widget _formCard(BuildContext context, List<Widget> children) {
+    final tf = context.tf;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tf.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: tf.hairline),
+        boxShadow: [
+          BoxShadow(
+            color: tf.shadow,
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tf = context.tf;
     final readFirst = widget.item.type == 'read_first';
     return PopScope(
       canPop: false,
@@ -359,167 +419,258 @@ class _ItemEditScreenState extends State<ItemEditScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            widget.isNew ? 'New ${_template.label.toLowerCase()}' : 'Edit',
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CategoryBadge(
+                category: _template.category,
+                size: 28,
+                iconSize: 14,
+              ),
+              const SizedBox(width: 9),
+              Flexible(
+                child: Text(
+                  widget.isNew
+                      ? 'New ${_template.label.toLowerCase()}'
+                      : 'Edit',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
           actions: [
             Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: FilledButton(onPressed: _save, child: const Text('Save')),
+              padding: const EdgeInsets.only(right: 16),
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(74, 38),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 8,
+                  ),
+                ),
+                onPressed: _save,
+                child: const Text('Save'),
+              ),
             ),
           ],
         ),
-        body: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 48),
-            children: [
-              TextFormField(
-                controller: _title,
-                autofocus: widget.isNew,
-                textCapitalization: TextCapitalization.sentences,
-                onChanged: (_) => _changed(),
-                decoration: InputDecoration(
-                  labelText: 'Title',
-                  hintText: _template.titleHint.isEmpty
-                      ? null
-                      : _template.titleHint,
-                ),
-                validator: (v) => (v ?? '').trim().isEmpty && !readFirst
-                    ? 'Give it a title'
-                    : null,
-              ),
-              if (readFirst) ...[
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _notes,
-                  minLines: 8,
-                  maxLines: 30,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => _changed(),
-                  decoration: const InputDecoration(
-                    labelText: 'Your note to the family',
-                    alignLabelWithHint: true,
-                    hintText: 'What should they do first? Who should they call? Where are the important papers?',
+        body: ResponsiveBody(
+          child: Form(
+            key: _form,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 56),
+              children: [
+                _formCard(context, [
+                  TextFormField(
+                    controller: _title,
+                    autofocus: widget.isNew,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (_) => _changed(),
+                    decoration: InputDecoration(
+                      labelText: 'Title',
+                      hintText: _template.titleHint.isEmpty
+                          ? null
+                          : _template.titleHint,
+                    ),
+                    validator: (v) => (v ?? '').trim().isEmpty && !readFirst
+                        ? 'Give it a title'
+                        : null,
                   ),
-                ),
-              ],
-              if (_template.fields.isNotEmpty) ...[
-                const SectionHeader('Details'),
-                for (final f in _template.fields) ...[
-                  _fieldInput(f),
+                  if (readFirst) ...[
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _notes,
+                      minLines: 8,
+                      maxLines: 30,
+                      textCapitalization: TextCapitalization.sentences,
+                      onChanged: (_) => _changed(),
+                      decoration: const InputDecoration(
+                        labelText: 'Your note to the family',
+                        alignLabelWithHint: true,
+                        hintText: 'What should they do first? Who should they call? Where are the important papers?',
+                      ),
+                    ),
+                  ],
+                ]),
+                if (_template.fields.isNotEmpty) ...[
+                  const SectionHeader('Details'),
+                  _formCard(context, [
+                    for (final (i, f) in _template.fields.indexed) ...[
+                      _fieldInput(f),
+                      if (i < _template.fields.length - 1)
+                        const SizedBox(height: 12),
+                    ],
+                  ]),
+                ],
+                const SectionHeader('Your own fields'),
+                _formCard(context, [
+                  for (final (i, c) in _custom.indexed) ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: c.label,
+                            onChanged: (_) => _changed(),
+                            decoration: const InputDecoration(
+                              labelText: 'Label',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 3,
+                          child: TextField(
+                            controller: c.value,
+                            obscureText: c.secret,
+                            onChanged: (_) => _changed(),
+                            decoration: const InputDecoration(
+                              labelText: 'Value',
+                            ),
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          icon: Icon(
+                            CupertinoIcons.ellipsis_vertical,
+                            size: 18,
+                            color: tf.inkSecondary,
+                          ),
+                          onSelected: (v) => setState(() {
+                            if (v == 'secret') c.secret = !c.secret;
+                            if (v == 'remove') _custom.removeAt(i).dispose();
+                            _dirty = true;
+                          }),
+                          itemBuilder: (_) => [
+                            CheckedPopupMenuItem(
+                              value: 'secret',
+                              checked: c.secret,
+                              child: const Text('Hide value'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'remove',
+                              child: Text('Remove'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        setState(() {
+                          _custom.add(_CustomDraft('', '', false));
+                          _dirty = true;
+                        });
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 19),
+                      label: const Text('Add a field'),
+                    ),
+                  ),
+                ]),
+                if (!readFirst) ...[
+                  const SectionHeader('What to do'),
+                  _formCard(context, [
+                    TextFormField(
+                      controller: _whatToDo,
+                      minLines: 2,
+                      maxLines: 8,
+                      textCapitalization: TextCapitalization.sentences,
+                      onChanged: (_) => _changed(),
+                      decoration: const InputDecoration(
+                        hintText: 'Who to call, which helpline, where the original papers are…',
+                      ),
+                    ),
+                  ]),
+                  const SectionHeader('Notes'),
+                  _formCard(context, [
+                    TextFormField(
+                      controller: _notes,
+                      minLines: 2,
+                      maxLines: 12,
+                      textCapitalization: TextCapitalization.sentences,
+                      onChanged: (_) => _changed(),
+                      decoration: const InputDecoration(
+                        hintText: 'Additional context or history…',
+                      ),
+                    ),
+                  ]),
+                ],
+                const SectionHeader('Documents'),
+                if (_attachments.isNotEmpty) ...[
+                  InsetGroup(
+                    dividerIndent: 68,
+                    children: [
+                      for (final a in _attachments)
+                        AttachmentTile(
+                          attachment: a,
+                          grouped: true,
+                          onRemove: () {
+                            HapticFeedback.lightImpact();
+                            setState(() {
+                              _attachments = _attachments
+                                  .where((x) => x.id != a.id)
+                                  .toList();
+                              _dirty = true;
+                            });
+                          },
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                 ],
-              ],
-              const SectionHeader('Your own fields'),
-              for (final (i, c) in _custom.indexed) ...[
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: c.label,
-                        onChanged: (_) => _changed(),
-                        decoration: const InputDecoration(labelText: 'Label'),
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 12,
+                          ),
+                        ),
+                        onPressed: () => _addAttachment('camera'),
+                        icon: const Icon(CupertinoIcons.camera, size: 17),
+                        label: const Text('Scan'),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: c.value,
-                        obscureText: c.secret,
-                        onChanged: (_) => _changed(),
-                        decoration: const InputDecoration(labelText: 'Value'),
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 12,
+                          ),
+                        ),
+                        onPressed: () => _addAttachment('gallery'),
+                        icon: const Icon(CupertinoIcons.photo, size: 17),
+                        label: const Text('Photo'),
                       ),
                     ),
-                    PopupMenuButton<String>(
-                      onSelected: (v) => setState(() {
-                        if (v == 'secret') c.secret = !c.secret;
-                        if (v == 'remove') _custom.removeAt(i).dispose();
-                        _dirty = true;
-                      }),
-                      itemBuilder: (_) => [
-                        CheckedPopupMenuItem(
-                          value: 'secret',
-                          checked: c.secret,
-                          child: const Text('Hide value'),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 12,
+                          ),
                         ),
-                        const PopupMenuItem(
-                          value: 'remove',
-                          child: Text('Remove'),
-                        ),
-                      ],
+                        onPressed: () => _addAttachment('file'),
+                        icon: const Icon(CupertinoIcons.paperclip, size: 17),
+                        label: const Text('File'),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
               ],
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => setState(() {
-                    _custom.add(_CustomDraft('', '', false));
-                    _dirty = true;
-                  }),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add a field'),
-                ),
-              ),
-              if (!readFirst) ...[
-                const SectionHeader('What to do'),
-                TextFormField(
-                  controller: _whatToDo,
-                  minLines: 2,
-                  maxLines: 8,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => _changed(),
-                  decoration: const InputDecoration(
-                    hintText: 'Who to call, which helpline, where the original papers are…',
-                  ),
-                ),
-                const SectionHeader('Notes'),
-                TextFormField(
-                  controller: _notes,
-                  minLines: 2,
-                  maxLines: 12,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => _changed(),
-                ),
-              ],
-              const SectionHeader('Documents'),
-              for (final a in _attachments)
-                AttachmentTile(
-                  attachment: a,
-                  onRemove: () => setState(() {
-                    _attachments = _attachments
-                        .where((x) => x.id != a.id)
-                        .toList();
-                    _dirty = true;
-                  }),
-                ),
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () => _addAttachment('camera'),
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    label: const Text('Scan'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _addAttachment('gallery'),
-                    icon: const Icon(Icons.photo_outlined),
-                    label: const Text('Photo'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _addAttachment('file'),
-                    icon: const Icon(Icons.attach_file),
-                    label: const Text('File'),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ),
