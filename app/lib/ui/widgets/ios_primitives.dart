@@ -471,12 +471,15 @@ class TfRow extends StatelessWidget {
                 if (value != null) ...[
                   const SizedBox(width: 8),
                   Flexible(
-                    child: Text(
-                      value!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: context.type.bodySecondary,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        value!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: context.type.bodySecondary,
+                      ),
                     ),
                   ),
                 ],
@@ -940,6 +943,54 @@ class EmptyState extends StatelessWidget {
           ],
           if (action != null) ...[const SizedBox(height: 18), action!],
         ],
+      ),
+    );
+  }
+}
+
+/// A round avatar with the person's initial, coloured by their name.
+class MemberAvatar extends StatelessWidget {
+  const MemberAvatar({super.key, required this.name, this.size = 40});
+
+  final String name;
+  final double size;
+
+  static const _gradients = [
+    [Color(0xFF5E9BFF), Color(0xFF2D5BD0)],
+    [Color(0xFFFFB259), Color(0xFFE8752A)],
+    [Color(0xFF6FD69C), Color(0xFF239C62)],
+    [Color(0xFFC88BFF), Color(0xFF8A4FD8)],
+    [Color(0xFFFF8FA6), Color(0xFFE0406A)],
+    [Color(0xFF6ED3E0), Color(0xFF2397AE)],
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = name.trim().isEmpty
+        ? '?'
+        : name.trim().characters.first.toUpperCase();
+    final g = _gradients[name.hashCode.abs() % _gradients.length];
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: g,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          initial,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: size * 0.42,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     );
   }

@@ -249,6 +249,10 @@ void main() {
 
     await tap(find.text('Family'));
     await shot('13_family');
+    if (await tap(find.text('Add a family member'))) {
+      await shot('13b_add_member');
+      await back();
+    }
 
     await tap(find.text('Settings'));
     await shot('14_settings');
