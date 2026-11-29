@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -211,7 +212,7 @@ void main() {
       );
       await tapVisible(tester, find.text('I\'ve saved my recovery kit'));
 
-      expect(find.text('E2E Family'), findsOneWidget);
+      expect(find.text('E2E Family'), findsWidgets);
       expect(find.text('Your vault is empty'), findsOneWidget);
 
       // 4. Add a Login item using the libsodium CSPRNG password generator.
@@ -239,11 +240,15 @@ void main() {
       expect(generatedPassword.length, 20);
 
       // 5. Search excludes secret password, matches title; detail shows Open + Copy.
-      await enterInto(tester, find.byType(SearchBar), generatedPassword);
+      await enterInto(
+        tester,
+        find.byType(CupertinoSearchTextField),
+        generatedPassword,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Nothing matches.'), findsOneWidget);
 
-      await enterInto(tester, find.byType(SearchBar), 'HDFC');
+      await enterInto(tester, find.byType(CupertinoSearchTextField), 'HDFC');
       await hideKeyboard(tester);
       expect(find.text('HDFC Netbanking'), findsOneWidget);
 
@@ -253,13 +258,13 @@ void main() {
       expect(find.text('••••••••••'), findsOneWidget);
 
       // Exercises native Android 13+ sensitive clipboard MethodChannel / iOS clipboard.
-      await tester.tap(find.byTooltip('Copy').last);
+      await tester.tap(find.text('••••••••••'));
       await tester.pumpAndSettle();
 
       // Navigate back to Vault tab and clear search.
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.close));
+      await tester.tap(find.byIcon(CupertinoIcons.xmark_circle_fill));
       await tester.pumpAndSettle();
 
       // 6. Add an upcoming health insurance policy and exercise Call + Mark renewed (+1 yr).
@@ -296,7 +301,7 @@ void main() {
       expect(find.text('Mark renewed (+1 yr)'), findsNothing);
 
       // 7. Trash item, verify in Settings → Trash, then restore it.
-      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.byTooltip('More'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Move to trash'));
       await tester.pumpAndSettle();
@@ -381,7 +386,7 @@ void main() {
         () => controller.stage == AppStage.open,
         label: 'master password unlock',
       );
-      expect(find.text('E2E Family'), findsOneWidget);
+      expect(find.text('E2E Family'), findsWidgets);
 
       await tester.tap(find.byTooltip('Lock'));
       await tester.pumpAndSettle();
@@ -398,7 +403,7 @@ void main() {
         () => controller.stage == AppStage.open,
         label: 'recovery key unlock',
       );
-      expect(find.text('E2E Family'), findsOneWidget);
+      expect(find.text('E2E Family'), findsWidgets);
 
       // 11. Wipe everything and return cleanly to Welcome screen.
       await tester.tap(find.text('Settings'));

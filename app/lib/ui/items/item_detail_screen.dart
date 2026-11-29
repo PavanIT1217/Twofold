@@ -13,6 +13,19 @@ import '../widgets/ios_primitives.dart';
 import 'attachment_view.dart';
 import 'item_edit_screen.dart';
 
+/// Fields worth showing large on an item's card.
+const _idKeys = [
+  'policy_no',
+  'account_no',
+  'locker_no',
+  'deposit_no',
+  'number',
+  'registration_no',
+  'vehicle',
+  'username',
+  'phone',
+];
+
 class ItemDetailScreen extends StatelessWidget {
   const ItemDetailScreen({super.key, required this.itemId});
 
@@ -21,309 +34,173 @@ class ItemDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final tf = context.tf;
     final item = app.vault?.item(itemId);
     if (item == null || item.deleted) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: Center(
-          child: Text(
-            'This item was removed.',
-            style: TextStyle(color: tf.inkSecondary, fontSize: 15),
+      return const TfPage(
+        title: '',
+        largeTitle: false,
+        slivers: [
+          SliverToBoxAdapter(
+            child: EmptyState(
+              icon: CupertinoIcons.trash,
+              title: 'This item was removed.',
+            ),
           ),
-        ),
+        ],
       );
     }
     final template = item.template;
     final canEdit = app.vault!.myRole.canEdit;
     final author = app.vault!.roster.members[item.updatedBy]?.name ?? 'someone';
-    final catTint = template.category.tint(context);
 
-    final populatedFields = [
+    final populated = [
       for (final f in template.fields)
         if ((item.fields[f.key] ?? '').isNotEmpty) f,
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        actions: [
-          if (canEdit) ...[
-            CircleActionButton(
-              tooltip: item.pinned ? 'Unpin' : 'Pin to the top',
-              icon: item.pinned ? CupertinoIcons.pin_fill : CupertinoIcons.pin,
-              onPressed: () =>
-                  app.saveItem(item.copyWith(pinned: !item.pinned)),
-            ),
-            const SizedBox(width: 8),
-            CircleActionButton(
-              tooltip: 'Edit',
-              icon: CupertinoIcons.pencil,
-              onPressed: () => Navigator.push(
-                context,
-                appRoute<void>(ItemEditScreen(item: item, isNew: false)),
+    Future<void> trash() async {
+      final ok = await confirm(
+        context,
+        title: 'Move to trash?',
+        message:
+            'It stays in the trash for 30 days on every family phone, then '
+            'it\'s deleted.',
+        action: 'Move to trash',
+        destructive: true,
+      );
+      if (ok && context.mounted) {
+        await app.trashItem(item.id);
+        if (context.mounted) Navigator.pop(context);
+      }
+    }
+
+    return TfPage(
+      // The card already shows the title large.
+      title: '',
+      largeTitle: false,
+      previousPageTitle: 'Back',
+      actions: [
+        if (canEdit) ...[
+          TfNavTextButton(
+            label: 'Edit',
+            onPressed: () => Navigator.push(
+              context,
+              appRoute<void>(
+                ItemEditScreen(item: item, isNew: false),
+                modal: true,
               ),
             ),
-            const SizedBox(width: 4),
-            PopupMenuButton<String>(
-              icon: Icon(CupertinoIcons.ellipsis, color: tf.inkPrimary),
-              onSelected: (v) async {
-                if (v == 'trash') {
-                  final ok = await confirm(
-                    context,
-                    title: 'Move to trash?',
-                    message: 'It stays in the trash for 30 days on every family phone, then it\'s deleted.',
-                    action: 'Move to trash',
-                    destructive: true,
-                  );
-                  if (ok && context.mounted) {
-                    await app.trashItem(item.id);
-                    if (context.mounted) Navigator.pop(context);
-                  }
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'trash',
-                  child: Row(
-                    children: [
-                      Icon(CupertinoIcons.trash, size: 17, color: tf.danger),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Move to trash',
-                        style: TextStyle(
-                          color: tf.danger,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 8),
-          ],
+          ),
+          TfMenuButton(
+            actions: [
+              TfMenuAction(
+                label: item.pinned ? 'Unpin' : 'Pin to the top',
+                icon: item.pinned
+                    ? CupertinoIcons.pin_slash
+                    : CupertinoIcons.pin,
+                onPressed: () =>
+                    app.saveItem(item.copyWith(pinned: !item.pinned)),
+              ),
+              TfMenuAction(
+                label: 'Move to trash',
+                icon: CupertinoIcons.trash,
+                destructive: true,
+                onPressed: trash,
+              ),
+            ],
+          ),
         ],
-      ),
-      body: ResponsiveBody(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 48),
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: catTint.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+      ],
+      slivers: [
+        SliverResponsive(
+          maxWidth: 640,
+          sliver: SliverList.list(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: _PassCard(item: item),
+              ),
+              _QuickActions(item: item, fields: populated),
+              if (item.whatToDo.isNotEmpty) _WhatToDo(text: item.whatToDo),
+              if (populated.isNotEmpty || item.custom.isNotEmpty)
+                TfSection(
+                  header: 'Details',
+                  footer: 'Tap a detail to copy it.',
+                  dividerInset: 16,
                   children: [
-                    Icon(template.category.icon, size: 14, color: catTint),
-                    const SizedBox(width: 6),
-                    Text(
-                      template.label.toUpperCase(),
-                      style: TextStyle(
-                        color: catTint,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              item.title.isEmpty ? template.label : item.title,
-              style: displaySerif(context, size: 32),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Updated ${timeAgo(item.updatedAt)} by $author',
-              style: TextStyle(color: tf.inkSecondary, fontSize: 13),
-            ),
-            if (item.whatToDo.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [tf.heroStart, tf.heroEnd],
-                  ),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.12),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: context.isDark ? 0.35 : 0.15,
-                      ),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(21),
-                  child: Stack(
-                    children: [
-                      const Positioned(
-                        top: 0,
-                        right: 0,
-                        child: FoldedCornerAccent(size: 24, color: Brand.gold),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'WHAT TO DO',
-                              style: TextStyle(
-                                color: tf.heroAccent,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.3,
-                                fontSize: 11,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            SelectableText(
-                              item.whatToDo,
-                              style: TextStyle(
-                                color: tf.heroFg,
-                                fontSize: 15.5,
-                                height: 1.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-            if (populatedFields.isNotEmpty || item.custom.isNotEmpty) ...[
-              SectionHeader(
-                'Details',
-                trailing: Text(
-                  'Tap any row to copy',
-                  style: TextStyle(fontSize: 11.5, color: tf.inkTertiary),
-                ),
-              ),
-              InsetGroup(
-                dividerIndent: 16,
-                children: [
-                  for (final f in populatedFields)
-                    _FieldRow(
-                      label: f.label,
-                      value: item.fields[f.key]!,
-                      kind: f.kind,
-                      fieldKey: f.key,
-                      onRenew: canEdit && f.kind == FieldKind.date
-                          ? () async {
-                              await app.renewItemDate(item, f.key);
-                              if (context.mounted) {
-                                showMessage(
-                                  context,
-                                  '${f.label} moved forward by 1 year.',
-                                );
+                    for (final f in populated)
+                      _FieldRow(
+                        label: f.label,
+                        value: item.fields[f.key]!,
+                        kind: f.kind,
+                        onRenew: canEdit && f.kind == FieldKind.date
+                            ? () async {
+                                await app.renewItemDate(item, f.key);
+                                if (context.mounted) {
+                                  showMessage(
+                                    context,
+                                    '${f.label} moved forward by a year',
+                                  );
+                                }
                               }
-                            }
-                          : null,
-                    ),
-                  for (final c in item.custom)
-                    _FieldRow(
-                      label: c.label,
-                      value: c.value,
-                      kind: c.secret ? FieldKind.secret : FieldKind.text,
-                    ),
-                ],
-              ),
-            ],
-            if (item.reminders.isNotEmpty) ...[
-              const SectionHeader('Reminders'),
-              InsetGroup(
-                dividerIndent: 54,
-                children: [
-                  for (final r in item.reminders)
+                            : null,
+                      ),
+                    for (final c in item.custom)
+                      _FieldRow(
+                        label: c.label,
+                        value: c.value,
+                        kind: c.secret ? FieldKind.secret : FieldKind.text,
+                      ),
+                  ],
+                ),
+              if (item.notes.isNotEmpty)
+                TfSection(
+                  header: item.type == 'read_first' ? 'Note' : 'Notes',
+                  children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                      child: SelectableText(
+                        item.notes,
+                        style: context.type.body.copyWith(height: 1.45),
                       ),
-                      child: Row(
-                        children: [
-                          IconBadge(
-                            icon: CupertinoIcons.bell_fill,
-                            backgroundColor: tf.goldSoft,
-                            iconColor: tf.gold,
-                            size: 32,
-                            iconSize: 15,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _reminderText(item, r),
-                              style: TextStyle(
-                                color: tf.inkPrimary,
-                                fontSize: 14,
-                                height: 1.35,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ],
-            if (item.notes.isNotEmpty) ...[
-              const SectionHeader('Notes'),
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: tf.surface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: tf.hairline),
-                  boxShadow: [
-                    BoxShadow(
-                      color: tf.shadow,
-                      blurRadius: 12,
-                      offset: const Offset(0, 3),
                     ),
                   ],
                 ),
-                child: SelectableText(
-                  item.notes,
-                  style: TextStyle(
-                    color: tf.inkPrimary,
-                    fontSize: 15.5,
-                    height: 1.55,
-                  ),
+              if (item.attachments.isNotEmpty)
+                TfSection(
+                  header: 'Documents',
+                  children: [
+                    for (final a in item.attachments)
+                      AttachmentTile(attachment: a),
+                  ],
+                ),
+              if (item.reminders.isNotEmpty)
+                TfSection(
+                  header: 'Reminders',
+                  children: [
+                    for (final r in item.reminders)
+                      TfRow(
+                        leading: TfIconTile(
+                          icon: CupertinoIcons.bell_fill,
+                          color: TfTint.red(context),
+                        ),
+                        title: _reminderText(item, r),
+                        accessory: TfAccessory.none,
+                      ),
+                  ],
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(32, 22, 32, 0),
+                child: Text(
+                  'Updated ${timeAgo(item.updatedAt)} by $author',
+                  textAlign: TextAlign.center,
+                  style: context.type.footnoteSecondary,
                 ),
               ),
             ],
-            if (item.attachments.isNotEmpty) ...[
-              const SectionHeader('Documents'),
-              InsetGroup(
-                dividerIndent: 68,
-                children: [
-                  for (final a in item.attachments)
-                    AttachmentTile(attachment: a, grouped: true),
-                ],
-              ),
-            ],
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -334,27 +211,384 @@ class ItemDetailScreen extends StatelessWidget {
             .map((f) => f.label)
             .firstOrNull ??
         r.field;
-    final date = parseFieldDate(item.fields[r.field]);
     final days = (r.daysBefore.toList()..sort((a, b) => b.compareTo(a))).join(
       ', ',
     );
-    return '$label${date == null ? '' : ' (${formatDate(date)})'}: $days days before';
+    return '$label: $days days before';
   }
 }
 
+/// The item as a card, like a pass in Apple Wallet: type, title and the
+/// one or two details people look for first.
+class _PassCard extends StatelessWidget {
+  const _PassCard({required this.item});
+
+  final VaultItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final template = item.template;
+    final tint = template.category.tint(context);
+    final hsl = HSLColor.fromColor(tint);
+    final top = hsl
+        .withLightness((hsl.lightness * 0.92).clamp(0.0, 1.0))
+        .toColor();
+    final bottom = hsl
+        .withLightness((hsl.lightness * 0.62).clamp(0.0, 1.0))
+        .withSaturation((hsl.saturation * 0.9).clamp(0.0, 1.0))
+        .toColor();
+
+    FieldSpec? idField;
+    for (final k in _idKeys) {
+      final f = template.fields.where((f) => f.key == k).firstOrNull;
+      if (f != null && (item.fields[k] ?? '').isNotEmpty) {
+        idField = f;
+        break;
+      }
+    }
+    final dateField = template.dateFields
+        .where((f) => parseFieldDate(item.fields[f.key]) != null)
+        .firstOrNull;
+    final date = dateField == null
+        ? null
+        : parseFieldDate(item.fields[dateField.key]);
+    final now = DateTime.now();
+    final days = date == null
+        ? null
+        : DateTime(
+            date.year,
+            date.month,
+            date.day,
+          ).difference(DateTime(now.year, now.month, now.day)).inDays;
+    final hidden = idField?.kind == FieldKind.secret;
+
+    return Container(
+      decoration: ShapeDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [top, bottom],
+        ),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(24),
+        ),
+        shadows: [
+          BoxShadow(
+            color: bottom.withValues(alpha: context.isDark ? 0.4 : 0.28),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: ShapeDecoration(
+                  color: Colors.white.withValues(alpha: 0.22),
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Icon(template.icon, size: 17, color: Colors.white),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  template.label,
+                  style: context.type.subhead.copyWith(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (item.pinned)
+                const Icon(
+                  CupertinoIcons.pin_fill,
+                  size: 15,
+                  color: Colors.white,
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            item.title.isEmpty ? template.label : item.title,
+            style: context.type.title1.copyWith(color: Colors.white),
+          ),
+          if (idField != null || date != null) ...[
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 28,
+              runSpacing: 12,
+              children: [
+                if (idField != null)
+                  _PassField(
+                    label: idField.label,
+                    value: hidden ? '••••••••' : item.fields[idField.key]!,
+                  ),
+                if (date != null)
+                  _PassField(
+                    label: dateField!.label,
+                    value: formatDate(date),
+                    note: days == null
+                        ? null
+                        : days < 0
+                        ? '${-days} days ago'
+                        : days == 0
+                        ? 'Today'
+                        : days <= 60
+                        ? 'In $days days'
+                        : null,
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PassField extends StatelessWidget {
+  const _PassField({required this.label, required this.value, this.note});
+
+  final String label;
+  final String value;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label.toUpperCase(),
+        style: context.type.caption.copyWith(
+          color: Colors.white.withValues(alpha: 0.78),
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.4,
+        ),
+      ),
+      const SizedBox(height: 2),
+      Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Text(
+            value,
+            style: context.type.headline.copyWith(
+              color: Colors.white,
+              fontFeatures: tabular,
+            ),
+          ),
+          if (note != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.24),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                note!,
+                style: context.type.caption.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// Call, open and copy, as large buttons under the card (like Contacts).
+class _QuickActions extends StatelessWidget {
+  const _QuickActions({required this.item, required this.fields});
+
+  final VaultItem item;
+  final List<FieldSpec> fields;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.read(context);
+    final phone = fields.where((f) => f.kind == FieldKind.phone).firstOrNull;
+    final url = fields.where((f) => f.kind == FieldKind.url).firstOrNull;
+    final secret = fields.where((f) => f.kind == FieldKind.secret).firstOrNull;
+    final tel = phone == null ? null : _telUri(item.fields[phone.key]!);
+    final web = url == null ? null : _webUri(item.fields[url.key]!);
+    final actions = <Widget>[
+      if (tel != null)
+        _ActionButton(
+          icon: CupertinoIcons.phone_fill,
+          label: 'Call',
+          detail: phone!.label,
+          onTap: () => openExternalUri(context, tel),
+        ),
+      if (web != null)
+        _ActionButton(
+          icon: CupertinoIcons.compass_fill,
+          label: 'Open',
+          detail: web.host,
+          onTap: () => openExternalUri(context, web),
+        ),
+      if (secret != null)
+        _ActionButton(
+          icon: CupertinoIcons.doc_on_doc_fill,
+          label: 'Copy ${secret.label.toLowerCase()}',
+          detail: secret.label,
+          onTap: () async {
+            await app.clipboard.copy(item.fields[secret.key]!, sensitive: true);
+            if (context.mounted) {
+              showMessage(
+                context,
+                'Copied. The clipboard clears in 30 seconds.',
+              );
+            }
+          },
+        ),
+    ];
+    if (actions.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      child: Row(
+        children: [
+          for (final (i, a) in actions.indexed) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(child: a),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.detail,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String detail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return Tooltip(
+      message: label,
+      triggerMode: TooltipTriggerMode.manual,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: label,
+        hint: detail,
+        excludeSemantics: true,
+        child: TfCard(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          onTap: () {
+            HapticFeedback.lightImpact();
+            onTap();
+          },
+          child: Column(
+            children: [
+              Icon(icon, size: 22, color: tf.accent),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.type.footnote.copyWith(
+                  color: tf.accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WhatToDo extends StatelessWidget {
+  const _WhatToDo({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final tf = context.tf;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: TfCard(
+        color: tf.goldSoft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(CupertinoIcons.lightbulb_fill, size: 17, color: tf.gold),
+                const SizedBox(width: 6),
+                Text(
+                  'What to do',
+                  style: context.type.headline.copyWith(color: tf.gold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            SelectableText(
+              text,
+              style: context.type.body.copyWith(height: 1.45),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Uri? _telUri(String value) {
+  final cleaned = value.trim().replaceAll(RegExp(r'[^0-9+#*]'), '');
+  return cleaned.isEmpty ? null : Uri(scheme: 'tel', path: cleaned);
+}
+
+Uri? _webUri(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return null;
+  final parsed = Uri.tryParse(
+    trimmed.contains('://') ? trimmed : 'https://$trimmed',
+  );
+  if (parsed == null ||
+      (parsed.scheme != 'https' && parsed.scheme != 'http') ||
+      parsed.host.isEmpty) {
+    return null;
+  }
+  return parsed;
+}
+
+/// A detail: label above value. Tap to copy; secrets can be revealed.
 class _FieldRow extends StatefulWidget {
   const _FieldRow({
     required this.label,
     required this.value,
     required this.kind,
-    this.fieldKey,
     this.onRenew,
   });
 
   final String label;
   final String value;
   final FieldKind kind;
-  final String? fieldKey;
   final Future<void> Function()? onRenew;
 
   @override
@@ -363,27 +597,6 @@ class _FieldRow extends StatefulWidget {
 
 class _FieldRowState extends State<_FieldRow> {
   bool _revealed = false;
-
-  Uri? _actionUri() {
-    final trimmed = widget.value.trim();
-    if (trimmed.isEmpty) return null;
-    if (widget.kind == FieldKind.phone) {
-      final cleaned = trimmed.replaceAll(RegExp(r'[^0-9+#*]'), '');
-      if (cleaned.isEmpty) return null;
-      return Uri(scheme: 'tel', path: cleaned);
-    }
-    if (widget.kind == FieldKind.url) {
-      final withScheme = trimmed.contains('://') ? trimmed : 'https://$trimmed';
-      final parsed = Uri.tryParse(withScheme);
-      if (parsed == null ||
-          (parsed.scheme != 'https' && parsed.scheme != 'http') ||
-          parsed.host.isEmpty) {
-        return null;
-      }
-      return parsed;
-    }
-    return null;
-  }
 
   bool get _canOfferRenew {
     if (widget.onRenew == null || widget.kind != FieldKind.date) return false;
@@ -394,21 +607,14 @@ class _FieldRowState extends State<_FieldRow> {
     return !date.isAfter(start.add(const Duration(days: 45)));
   }
 
-  bool get _useMonospace =>
-      (widget.kind == FieldKind.secret && _revealed) ||
-      widget.kind == FieldKind.number ||
-      widget.kind == FieldKind.phone ||
-      (widget.fieldKey != null &&
-          (widget.fieldKey!.contains('no') ||
-              widget.fieldKey == 'ifsc' ||
-              widget.fieldKey == 'number' ||
-              widget.fieldKey == 'registration'));
-
-  void _copy(BuildContext context, bool secret) {
+  void _copy() {
+    final secret = widget.kind == FieldKind.secret;
     AppScope.read(context).clipboard.copy(widget.value, sensitive: secret);
     showMessage(
       context,
-      secret ? 'Copied. The clipboard clears in 30 seconds.' : 'Copied.',
+      secret
+          ? 'Copied. The clipboard clears in 30 seconds.'
+          : 'Copied ${widget.label.toLowerCase()}',
     );
   }
 
@@ -416,113 +622,87 @@ class _FieldRowState extends State<_FieldRow> {
   Widget build(BuildContext context) {
     final tf = context.tf;
     final secret = widget.kind == FieldKind.secret;
-    final actionUri = _actionUri();
-    final shown = switch (widget.kind) {
-      FieldKind.secret when !_revealed => '•' * 10,
-      FieldKind.date =>
-        parseFieldDate(widget.value) == null
-            ? widget.value
-            : formatDate(parseFieldDate(widget.value)!),
-      _ => widget.value,
-    };
+    final date = widget.kind == FieldKind.date
+        ? parseFieldDate(widget.value)
+        : null;
+    final shown = secret && !_revealed
+        ? '•' * 10
+        : date != null
+        ? formatDate(date)
+        : widget.value;
 
     return InkWell(
-      onTap: () => _copy(context, secret),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        _copy();
+      },
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 11),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.label,
-                        style: TextStyle(
-                          color: tf.inkSecondary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                  child: Semantics(
+                    label:
+                        '${widget.label}: '
+                        '${secret && !_revealed ? 'hidden' : shown}',
+                    hint: 'Double-tap to copy',
+                    button: true,
+                    excludeSemantics: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.label,
+                          style: context.type.footnoteSecondary,
                         ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        shown,
-                        style: _useMonospace
-                            ? monoStyle(
-                                context,
-                                size: 15.5,
-                                color: tf.inkPrimary,
-                                weight: FontWeight.w500,
-                              )
-                            : TextStyle(
-                                fontSize: 15.5,
-                                color: tf.inkPrimary,
-                                fontWeight: FontWeight.w500,
-                                height: 1.35,
-                              ),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(
+                          shown,
+                          style: secret && _revealed
+                              ? monoStyle(context, size: 17, letterSpacing: 0.4)
+                              : context.type.body.copyWith(
+                                  fontFeatures: tabular,
+                                ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (actionUri != null)
-                      _CompactFieldAction(
-                        tooltip: widget.kind == FieldKind.phone
-                            ? 'Call'
-                            : 'Open',
-                        icon: widget.kind == FieldKind.phone
-                            ? CupertinoIcons.phone_fill
-                            : CupertinoIcons.arrow_up_right,
-                        accent: true,
-                        onPressed: () => openExternalUri(context, actionUri),
-                      ),
-                    if (secret)
-                      _CompactFieldAction(
-                        tooltip: _revealed ? 'Hide' : 'Show',
-                        icon: _revealed
+                if (secret)
+                  Tooltip(
+                    message: _revealed ? 'Hide' : 'Show',
+                    triggerMode: TooltipTriggerMode.manual,
+                    child: CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(44, 44),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _revealed = !_revealed);
+                      },
+                      child: Icon(
+                        _revealed
                             ? CupertinoIcons.eye_slash
                             : CupertinoIcons.eye,
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _revealed = !_revealed);
-                        },
+                        size: 21,
+                        color: tf.accent,
                       ),
-                    _CompactFieldAction(
-                      tooltip: 'Copy',
-                      icon: CupertinoIcons.doc_on_doc,
-                      onPressed: () => _copy(context, secret),
                     ),
-                  ],
-                ),
+                  ),
               ],
             ),
             if (_canOfferRenew) ...[
-              const SizedBox(height: 10),
-              ActionChip(
-                avatar: Icon(
-                  CupertinoIcons.arrow_2_circlepath,
-                  size: 16,
-                  color: tf.ok,
+              const SizedBox(height: 8),
+              CupertinoButton(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
                 ),
-                backgroundColor: tf.okSoft,
-                side: BorderSide(color: tf.ok.withValues(alpha: 0.3)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                label: Text(
-                  'Mark renewed (+1 yr)',
-                  style: TextStyle(
-                    color: tf.ok,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                minimumSize: const Size(0, 32),
+                color: tf.okSoft,
+                borderRadius: BorderRadius.circular(999),
                 onPressed: () async {
                   HapticFeedback.mediumImpact();
                   try {
@@ -531,51 +711,27 @@ class _FieldRowState extends State<_FieldRow> {
                     if (context.mounted) showError(context, e);
                   }
                 },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      CupertinoIcons.arrow_clockwise,
+                      size: 15,
+                      color: tf.ok,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Mark renewed (+1 yr)',
+                      style: context.type.subhead.copyWith(
+                        color: tf.ok,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CompactFieldAction extends StatelessWidget {
-  const _CompactFieldAction({
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-    this.accent = false,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback onPressed;
-  final bool accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final tf = context.tf;
-    return Tooltip(
-      message: tooltip,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 4),
-        child: Material(
-          color: accent ? tf.accentSoft : tf.surfaceSubtle,
-          borderRadius: BorderRadius.circular(10),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onPressed,
-            child: SizedBox(
-              width: 34,
-              height: 34,
-              child: Icon(
-                icon,
-                size: 16,
-                color: accent ? tf.accent : tf.inkSecondary,
-              ),
-            ),
-          ),
         ),
       ),
     );

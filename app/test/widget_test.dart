@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twofold/app/app_controller.dart';
@@ -177,11 +178,14 @@ void main() {
       expect(generatedPassword.length, 20);
 
       // Search finds the title, but never matches the secret password.
-      await tester.enterText(find.byType(SearchBar), generatedPassword);
+      await tester.enterText(
+        find.byType(CupertinoSearchTextField),
+        generatedPassword,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Nothing matches.'), findsOneWidget);
 
-      await tester.enterText(find.byType(SearchBar), 'HDFC');
+      await tester.enterText(find.byType(CupertinoSearchTextField), 'HDFC');
       await tester.pumpAndSettle();
       expect(find.text('HDFC Netbanking'), findsOneWidget);
 

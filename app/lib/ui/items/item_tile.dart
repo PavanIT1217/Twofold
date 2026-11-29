@@ -1,137 +1,109 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/models.dart';
+import '../app_scope.dart';
+import '../home/readiness.dart';
 import '../home/vault_tab.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/ios_primitives.dart';
 
+/// One item in a grouped list. Long-press for quick actions.
 class ItemTile extends StatelessWidget {
   const ItemTile({
     super.key,
     required this.item,
     this.onTap,
-    this.grouped = false,
+    this.showType = true,
   });
 
   final VaultItem item;
   final VoidCallback? onTap;
-  final bool grouped;
+
+  /// Hide the item type where the list is already one type (e.g. a category).
+  final bool showType;
 
   @override
   Widget build(BuildContext context) {
-    final tf = context.tf;
     final template = item.template;
-    final row = InkWell(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        (onTap ?? () => openItem(context, item))();
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            CategoryBadge(category: template.category, size: 40, iconSize: 18),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item.title.isEmpty ? template.label : item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: tf.inkPrimary,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.15,
-                          ),
-                        ),
-                      ),
-                      if (item.pinned) ...[
-                        const SizedBox(width: 6),
-                        Icon(CupertinoIcons.pin_fill, size: 13, color: tf.gold),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          template.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: tf.inkSecondary,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ),
-                      if (item.attachments.isNotEmpty) ...[
-                        Text(
-                          ' · ',
-                          style: TextStyle(
-                            color: tf.inkTertiary,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                        Icon(
-                          CupertinoIcons.paperclip,
-                          size: 12.5,
-                          color: tf.inkSecondary,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          '${item.attachments.length}',
-                          style: monoStyle(
-                            context,
-                            size: 12,
-                            color: tf.inkSecondary,
-                          ),
-                        ),
-                      ],
-                      Text(
-                        ' · ${timeAgo(item.updatedAt)}',
-                        style: TextStyle(color: tf.inkTertiary, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(CupertinoIcons.chevron_right, size: 16, color: tf.inkTertiary),
-          ],
-        ),
-      ),
+    final summary = itemSummary(item);
+    final subtitle = [if (showType) template.label, ?summary].join(' · ');
+    return TfRow(
+      leading: TemplateBadge(template: template),
+      title: item.title.isEmpty ? template.label : item.title,
+      subtitle: subtitle.isEmpty ? null : subtitle,
+      maxSubtitleLines: 1,
+      trailing: item.pinned
+          ? Icon(CupertinoIcons.pin_fill, size: 14, color: context.tf.gold)
+          : null,
+      onTap: onTap ?? () => openItem(context, item),
+      onLongPress: () => showItemActions(context, item),
     );
+  }
+}
 
-    if (grouped) return row;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Container(
-        decoration: BoxDecoration(
-          color: tf.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: tf.hairline),
-          boxShadow: [
-            BoxShadow(
-              color: tf.shadow,
-              blurRadius: 12,
-              offset: const Offset(0, 3),
-            ),
-          ],
+/// Quick actions for an item: pin, copy its main detail, or trash it.
+Future<void> showItemActions(BuildContext context, VaultItem item) async {
+  HapticFeedback.mediumImpact();
+  final app = AppScope.read(context);
+  final canEdit = app.vault?.myRole.canEdit ?? false;
+  final summary = itemSummary(item);
+  final choice = await showCupertinoModalPopup<String>(
+    context: context,
+    builder: (context) => CupertinoActionSheet(
+      title: Text(item.title.isEmpty ? item.template.label : item.title),
+      actions: [
+        CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(context, 'open'),
+          child: const Text('Open'),
         ),
-        child: ClipRRect(borderRadius: BorderRadius.circular(18), child: row),
+        if (summary != null)
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(context, 'copy'),
+            child: Text('Copy "$summary"', overflow: TextOverflow.ellipsis),
+          ),
+        if (canEdit)
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(context, 'pin'),
+            child: Text(item.pinned ? 'Unpin' : 'Pin to the top'),
+          ),
+        if (canEdit)
+          CupertinoActionSheetAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, 'trash'),
+            child: const Text('Move to trash'),
+          ),
+      ],
+      cancelButton: CupertinoActionSheetAction(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
       ),
-    );
+    ),
+  );
+  if (!context.mounted || choice == null) return;
+  try {
+    switch (choice) {
+      case 'open':
+        openItem(context, item);
+      case 'copy':
+        await app.clipboard.copy(summary!);
+        if (context.mounted) showMessage(context, 'Copied');
+      case 'pin':
+        await app.saveItem(item.copyWith(pinned: !item.pinned));
+      case 'trash':
+        final ok = await confirm(
+          context,
+          title: 'Move to trash?',
+          message:
+              'It stays in the trash for 30 days on every family phone, then '
+              'it\'s deleted.',
+          action: 'Move to trash',
+          destructive: true,
+        );
+        if (ok) await app.trashItem(item.id);
+    }
+  } on Object catch (e) {
+    if (context.mounted) showError(context, e);
   }
 }
