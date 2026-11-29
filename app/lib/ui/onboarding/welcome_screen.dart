@@ -8,376 +8,174 @@ import '../widgets/ios_primitives.dart';
 import 'create_vault_screen.dart';
 import 'restore_screen.dart';
 
+/// First launch: what Twofold is, in plain words, and three ways in.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: Brand.ink,
-        body: Stack(
-          children: [
-            // Soft ambient architectural lighting
-            Positioned(
-              top: -110,
-              right: -90,
-              child: Container(
-                width: 300,
-                height: 300,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      Brand.gold.withValues(alpha: 0.22),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: -120,
-              left: -100,
-              child: Container(
-                width: 280,
-                height: 280,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      Brand.teal.withValues(alpha: 0.14),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            SafeArea(
+    final tf = context.tf;
+    void go(Widget page) {
+      HapticFeedback.lightImpact();
+      Navigator.push(context, appRoute<void>(page));
+    }
+
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: ResponsiveBody(
                 maxWidth: 520,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final compact = constraints.maxHeight < 680;
-                    return SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        24,
-                        compact ? 8 : 16,
-                        24,
-                        compact ? 14 : 24,
-                      ),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight:
-                              (constraints.maxHeight - (compact ? 22 : 40))
-                                  .clamp(0, double.infinity),
-                        ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _FloatingEmblem(),
+                      const SizedBox(height: 26),
+                      Semantics(
+                        header: true,
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0.0, end: 1.0),
-                              duration: const Duration(milliseconds: 500),
-                              curve: Curves.easeOutCubic,
-                              builder: (context, value, child) => Opacity(
-                                opacity: value,
-                                child: Transform.translate(
-                                  offset: Offset(0, 14 * (1 - value)),
-                                  child: child,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  SizedBox(height: compact ? 4 : 12),
-                                  _HeroFolioPreview(compact: compact),
-                                  SizedBox(height: compact ? 16 : 28),
-                                  Row(
-                                    children: [
-                                      Container(
-                                        width: 22,
-                                        height: 2,
-                                        decoration: BoxDecoration(
-                                          color: Brand.gold,
-                                          borderRadius: BorderRadius.circular(
-                                            2,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      const Text(
-                                        'TWOFOLD FAMILY VAULT',
-                                        style: TextStyle(
-                                          color: Brand.gold,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 1.6,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  SizedBox(height: compact ? 8 : 14),
-                                  Text(
-                                    'Fold it away.',
-                                    style: displaySerif(
-                                      context,
-                                      size: compact ? 34 : 42,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Together.',
-                                    style: displaySerif(
-                                      context,
-                                      size: compact ? 34 : 42,
-                                      color: Brand.gold,
-                                      style: FontStyle.italic,
-                                    ),
-                                  ),
-                                  SizedBox(height: compact ? 10 : 16),
-                                  Text(
-                                    'Passwords, policies, property papers and "who do I call" notes, '
-                                    'encrypted on this phone and shared only with the family you pair with.',
-                                    style: TextStyle(
-                                      color: const Color(0xFFB3C0D7),
-                                      fontSize: compact ? 14 : 15.5,
-                                      height: 1.48,
-                                    ),
-                                  ),
-                                  SizedBox(height: compact ? 12 : 20),
-                                  const Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      _TrustChip(
-                                        icon: CupertinoIcons.lock_shield_fill,
-                                        label: 'Encrypted on device',
-                                      ),
-                                      _TrustChip(
-                                        icon: Icons.cloud_off_rounded,
-                                        label: 'Zero servers',
-                                      ),
-                                      _TrustChip(
-                                        icon: CupertinoIcons.wifi,
-                                        label: 'Home Wi-Fi sync',
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                            Text(
+                              'Fold it away.',
+                              textAlign: TextAlign.center,
+                              style: displaySerif(context, size: 40),
                             ),
-                            SizedBox(height: compact ? 18 : 32),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                FilledButton(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Brand.gold,
-                                    foregroundColor: Brand.ink,
-                                  ),
-                                  onPressed: () {
-                                    HapticFeedback.lightImpact();
-                                    Navigator.push(
-                                      context,
-                                      appRoute<void>(
-                                        const CreateVaultScreen(joining: false),
-                                      ),
-                                    );
-                                  },
-                                  child: const Text('Create a family vault'),
-                                ),
-                                const SizedBox(height: 10),
-                                OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    backgroundColor: Colors.white.withValues(
-                                      alpha: 0.06,
-                                    ),
-                                    foregroundColor: Colors.white,
-                                    side: BorderSide(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.2,
-                                      ),
-                                    ),
-                                  ),
-                                  onPressed: () {
-                                    HapticFeedback.lightImpact();
-                                    Navigator.push(
-                                      context,
-                                      appRoute<void>(
-                                        const CreateVaultScreen(joining: true),
-                                      ),
-                                    );
-                                  },
-                                  child: const Text('Join my family\'s vault'),
-                                ),
-                                const SizedBox(height: 4),
-                                TextButton(
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: const Color(0xFFB3C0D7),
-                                  ),
-                                  onPressed: () {
-                                    HapticFeedback.selectionClick();
-                                    Navigator.push(
-                                      context,
-                                      appRoute<void>(const RestoreScreen()),
-                                    );
-                                  },
-                                  child: const Text('Restore from a backup'),
-                                ),
-                              ],
+                            Text(
+                              'Together.',
+                              textAlign: TextAlign.center,
+                              style: displaySerif(
+                                context,
+                                size: 40,
+                                color: tf.gold,
+                                style: FontStyle.italic,
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    );
-                  },
+                      const SizedBox(height: 12),
+                      Text(
+                        'One private place for your family\'s passwords, '
+                        'policies and property papers, shared only with the '
+                        'people you pair with.',
+                        textAlign: TextAlign.center,
+                        style: context.type.bodySecondary,
+                      ),
+                      const SizedBox(height: 28),
+                      const _Promise(
+                        icon: CupertinoIcons.lock_fill,
+                        tint: 0,
+                        title: 'Encrypted on your phones',
+                        text: 'Only your family\'s phones can open it.',
+                      ),
+                      const _Promise(
+                        icon: CupertinoIcons.wifi,
+                        tint: 1,
+                        title: 'No servers, no accounts',
+                        text: 'Phones sync directly on your home Wi-Fi.',
+                      ),
+                      const _Promise(
+                        icon: CupertinoIcons.heart_fill,
+                        tint: 2,
+                        title: 'Ready for a bad day',
+                        text:
+                            'Policies, helplines and what to do, in one place.',
+                      ),
+                      const SizedBox(height: 28),
+                      FilledButton(
+                        onPressed: () =>
+                            go(const CreateVaultScreen(joining: false)),
+                        child: const Text('Create a family vault'),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton(
+                        onPressed: () =>
+                            go(const CreateVaultScreen(joining: true)),
+                        child: const Text('Join my family\'s vault'),
+                      ),
+                      const SizedBox(height: 4),
+                      TextButton(
+                        onPressed: () => go(const RestoreScreen()),
+                        child: const Text('Restore from a backup'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HeroFolioPreview extends StatelessWidget {
-  const _HeroFolioPreview({this.compact = false});
-
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF172742), Color(0xFF0E182B)],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 30,
-            offset: const Offset(0, 14),
           ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(23),
-        child: Stack(
-          children: [
-            Positioned(
-              top: 0,
-              right: 0,
-              child: FoldedCornerAccent(
-                size: compact ? 22 : 26,
-                color: Brand.gold,
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                compact ? 14 : 18,
-                compact ? 14 : 18,
-                compact ? 24 : 30,
-                compact ? 14 : 18,
-              ),
-              child: Row(
-                children: [
-                  TwofoldEmblem(size: compact ? 44 : 56, elevated: false),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: const BoxDecoration(
-                                color: Brand.teal,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'XCHACHA20 · PRIVATE',
-                              style: monoStyle(
-                                context,
-                                size: 10.5,
-                                color: Brand.teal,
-                                weight: FontWeight.w600,
-                                letterSpacing: 1.0,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Everything your family would need',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Keys stay strictly on paired phones.',
-                          style: TextStyle(
-                            color: Color(0xFF9AA9C3),
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
 }
 
-class _TrustChip extends StatelessWidget {
-  const _TrustChip({required this.icon, required this.label});
+class _Promise extends StatelessWidget {
+  const _Promise({
+    required this.icon,
+    required this.tint,
+    required this.title,
+    required this.text,
+  });
 
   final IconData icon;
-  final String label;
+  final int tint;
+  final String title;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.11)),
-      ),
+    final color = switch (tint) {
+      0 => TfTint.blue(context),
+      1 => TfTint.green(context),
+      _ => TfTint.pink(context),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 13, color: Brand.gold),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xFFDDE5F4),
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
+          TfIconTile(icon: icon, color: color, size: 36),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: context.type.headline),
+                Text(text, style: context.type.subheadSecondary),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// The emblem rises into place once (instantly when Reduce Motion is on).
+class _FloatingEmblem extends StatelessWidget {
+  const _FloatingEmblem();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, 14 * (1 - t)),
+          child: Transform.scale(scale: 0.9 + 0.1 * t, child: child),
+        ),
+      ),
+      child: const TwofoldEmblem(size: 92),
+    ),
+  );
 }

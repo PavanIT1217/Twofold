@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
@@ -54,67 +53,56 @@ class _CreateVaultScreenState extends State<CreateVaultScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tf = context.tf;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.joining ? 'Step 1 of 2' : 'Step 1 of 2'),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: ResponsiveBody(
-          maxWidth: 560,
-          child: Form(
-            key: _form,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
-              children: [
-                Text(
-                  widget.joining ? 'Join your family' : 'Create your vault',
-                  style: displaySerif(context, size: 34),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  widget.joining
-                      ? 'First, set up this phone. Then you\'ll pair with the phone that owns the vault.'
-                      : 'You\'ll be its owner. You can add your partner and family once it\'s set up.',
-                  style: TextStyle(
-                    color: tf.inkSecondary,
-                    fontSize: 15.5,
-                    height: 1.45,
+    final joining = widget.joining;
+    return Form(
+      key: _form,
+      child: AutofillGroup(
+        child: TfPage(
+          title: joining ? 'Set up this phone' : 'Create your vault',
+          previousPageTitle: 'Welcome',
+          slivers: [
+            SliverResponsive(
+              maxWidth: 560,
+              sliver: SliverList.list(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                    child: Text(
+                      joining
+                          ? 'First, set up this phone. Then you\'ll pair it '
+                                'with the phone that owns the vault.'
+                          : 'You\'ll be its owner. Add your partner and '
+                                'family once it\'s set up.',
+                      style: context.type.bodySecondary,
+                    ),
                   ),
-                ),
-                const SectionHeader('Identity'),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: tf.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: tf.hairline),
-                    boxShadow: [
-                      BoxShadow(
-                        color: tf.shadow,
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
+                  TfSection(
+                    header: 'About you',
+                    footer:
+                        'Your family sees this name, e.g. "Ravi" or '
+                        '"Ravi\'s iPad".',
                     children: [
                       TextFormField(
                         controller: _name,
                         textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.givenName],
                         decoration: const InputDecoration(
                           labelText: 'Your name',
-                          helperText: 'Shown to your family, e.g. "Ravi" or "Ravi\'s phone"',
                         ),
                         validator: (v) =>
                             (v ?? '').trim().isEmpty ? 'Enter a name' : null,
                       ),
-                      if (!widget.joining) ...[
-                        const SizedBox(height: 14),
+                    ],
+                  ),
+                  if (!joining)
+                    TfSection(
+                      header: 'Vault',
+                      children: [
                         TextFormField(
                           controller: _vaultName,
-                          textCapitalization: TextCapitalization.sentences,
+                          textCapitalization: TextCapitalization.words,
+                          textInputAction: TextInputAction.next,
                           decoration: const InputDecoration(
                             labelText: 'Vault name',
                           ),
@@ -122,39 +110,38 @@ class _CreateVaultScreenState extends State<CreateVaultScreen> {
                               (v ?? '').trim().isEmpty ? 'Enter a name' : null,
                         ),
                       ],
-                    ],
-                  ),
-                ),
-                const SectionHeader('Master passphrase'),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: tf.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: tf.hairline),
-                    boxShadow: [
-                      BoxShadow(
-                        color: tf.shadow,
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    ),
+                  TfSection(
+                    header: 'Master password',
+                    footer:
+                        'This password opens the vault on this phone. Nobody '
+                        'can reset it, so you\'ll print a recovery kit next. '
+                        'Four random words, like "mango bridge river '
+                        'lantern", are easy to type and hard to guess.',
                     children: [
-                      PasswordField(
-                        controller: _password,
-                        validator: validateNewPassword,
-                        helper:
-                            'This password protects the vault on this phone. We can\'t reset it, '
-                            'so you\'ll get a printable recovery kit next.',
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Column(
+                          children: [
+                            PasswordField(
+                              controller: _password,
+                              validator: validateNewPassword,
+                              autofillHints: const [AutofillHints.newPassword],
+                              textInputAction: TextInputAction.next,
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: PasswordStrengthBar(controller: _password),
+                            ),
+                          ],
+                        ),
                       ),
-                      PasswordStrengthBar(controller: _password),
-                      const SizedBox(height: 16),
                       PasswordField(
                         controller: _confirm,
                         label: 'Repeat master password',
+                        autofillHints: const [AutofillHints.newPassword],
                         validator: (v) => v != _password.text
                             ? 'The passwords don\'t match'
                             : null,
@@ -162,43 +149,17 @@ class _CreateVaultScreenState extends State<CreateVaultScreen> {
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
+                    child: BusyButton(
+                      label: joining ? 'Set up this phone' : 'Create vault',
+                      onPressed: _submit,
+                    ),
                   ),
-                  decoration: BoxDecoration(
-                    color: tf.goldSoft,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(CupertinoIcons.sparkles, size: 16, color: tf.gold),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Tip: Four random memorable words (like "mango bridge river lantern") are easy to type and nearly impossible to guess.',
-                          style: TextStyle(
-                            color: tf.inkPrimary,
-                            fontSize: 12.5,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                BusyButton(
-                  label: widget.joining ? 'Set up this phone' : 'Create vault',
-                  onPressed: _submit,
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

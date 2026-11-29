@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../app/app_controller.dart';
@@ -105,14 +106,7 @@ class _LaunchSplash extends StatelessWidget {
           children: [
             TwofoldEmblem(size: 72),
             SizedBox(height: 20),
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Brand.gold,
-              ),
-            ),
+            CupertinoActivityIndicator(color: Colors.white70),
           ],
         ),
       ),

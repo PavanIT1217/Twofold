@@ -171,7 +171,7 @@ void main() {
 
       // 1. Fresh install lands on Welcome screen.
       expect(find.text('Fold it away.'), findsOneWidget);
-      await tester.tap(find.text('Create a family vault'));
+      await tapVisible(tester, find.text('Create a family vault'));
       await tester.pumpAndSettle();
 
       // 2. Onboarding with live strength meter & real off-isolate Argon2id.
@@ -202,7 +202,7 @@ void main() {
       await waitUntil(tester, () => controller.pendingRecoveryKey != null);
 
       // 3. Recovery kit verification.
-      expect(find.text('Your recovery kit'), findsOneWidget);
+      expect(find.text('Your recovery kit'), findsWidgets);
       final recoveryKey = controller.pendingRecoveryKey!;
       final lastGroup = recoveryKey.split('-').last;
       await enterInto(

@@ -86,10 +86,14 @@ class TfPage extends StatelessWidget {
     this.previousPageTitle,
     this.bottomPadding = 40,
     this.backgroundColor,
+    this.bottomBar,
   });
 
   final String title;
   final List<Widget> slivers;
+
+  /// Pinned under the content, e.g. a [BottomActionBar].
+  final Widget? bottomBar;
   final List<Widget> actions;
   final Widget? leading;
   final Future<void> Function()? onRefresh;
@@ -158,6 +162,7 @@ class TfPage extends StatelessWidget {
               padding: barPadding,
             ),
       body: body,
+      bottomNavigationBar: bottomBar,
     );
   }
 }

@@ -1,130 +1,132 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/ios_primitives.dart';
 
-/// Puts a backup back on this phone, from Google Drive or a backup file.
+/// Puts a backup back on this phone, from a backup file or Google Drive.
 /// After that the user unlocks with the master password or recovery key.
-class RestoreScreen extends StatelessWidget {
+class RestoreScreen extends StatefulWidget {
   const RestoreScreen({super.key});
 
-  Future<void> _fromDrive(BuildContext context) async {
-    final app = AppScope.read(context);
-    final navigator = Navigator.of(context);
+  @override
+  State<RestoreScreen> createState() => _RestoreScreenState();
+}
+
+class _RestoreScreenState extends State<RestoreScreen> {
+  String? _busy;
+
+  Future<void> _run(String which, Future<void> Function() task) async {
+    if (_busy != null) return;
+    setState(() => _busy = which);
     try {
-      final bytes = await app.downloadDriveBackup();
-      if (bytes == null) {
-        if (context.mounted) {
-          showMessage(
-            context,
-            'No Twofold backup found in that Google account.',
-          );
-        }
-        return;
-      }
-      await app.restoreBackup(bytes);
-      navigator.popUntil((r) => r.isFirst);
+      await task();
     } on Object catch (e) {
-      if (context.mounted) showError(context, e);
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = null);
     }
   }
 
-  Future<void> _fromFile(BuildContext context) async {
+  Future<void> _fromDrive() => _run('drive', () async {
     final app = AppScope.read(context);
     final navigator = Navigator.of(context);
-    try {
-      final file = await app.whileAway(
-        () => openFile(
-          acceptedTypeGroups: const [
-            XTypeGroup(
-              label: 'Twofold backup',
-              extensions: ['json'],
-              mimeTypes: ['application/json'],
-            ),
-          ],
-        ),
-      );
-      if (file == null) return;
-      await app.restoreBackup(await file.readAsBytes());
-      navigator.popUntil((r) => r.isFirst);
-    } on Object catch (e) {
-      if (context.mounted) showError(context, e);
+    final bytes = await app.downloadDriveBackup();
+    if (bytes == null) {
+      if (mounted) {
+        showMessage(context, 'No Twofold backup found in that Google account.');
+      }
+      return;
     }
-  }
+    await app.restoreBackup(bytes);
+    navigator.popUntil((r) => r.isFirst);
+  });
+
+  Future<void> _fromFile() => _run('file', () async {
+    final app = AppScope.read(context);
+    final navigator = Navigator.of(context);
+    final file = await app.whileAway(
+      () => openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'Twofold backup',
+            extensions: ['json'],
+            mimeTypes: ['application/json'],
+            uniformTypeIdentifiers: ['public.json'],
+          ),
+        ],
+      ),
+    );
+    if (file == null) return;
+    await app.restoreBackup(await file.readAsBytes());
+    navigator.popUntil((r) => r.isFirst);
+  });
 
   @override
   Widget build(BuildContext context) {
-    final tf = context.tf;
-    return Scaffold(
-      appBar: AppBar(),
-      body: SafeArea(
-        child: ResponsiveBody(
+    final apple = isApple(context);
+    Widget spinnerOr(String which, Widget tile) => _busy == which
+        ? const SizedBox(width: 30, child: CupertinoActivityIndicator())
+        : tile;
+    final file = TfRow(
+      leading: spinnerOr(
+        'file',
+        TfIconTile(
+          icon: CupertinoIcons.folder_fill,
+          color: TfTint.blue(context),
+        ),
+      ),
+      title: 'From a backup file',
+      subtitle: apple ? 'In iCloud Drive or Files' : 'In Files or Downloads',
+      onTap: _busy == null ? _fromFile : null,
+    );
+    final drive = TfRow(
+      leading: spinnerOr(
+        'drive',
+        TfIconTile(
+          icon: CupertinoIcons.cloud_fill,
+          color: TfTint.teal(context),
+        ),
+      ),
+      title: 'From Google Drive',
+      subtitle: 'If you turned on Google Drive backup',
+      onTap: _busy == null ? _fromDrive : null,
+    );
+    return TfPage(
+      title: 'Restore a backup',
+      previousPageTitle: 'Welcome',
+      slivers: [
+        SliverResponsive(
           maxWidth: 560,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          sliver: SliverList.list(
             children: [
-              Text('Restore a backup', style: displaySerif(context, size: 34)),
-              const SizedBox(height: 8),
-              Text(
-                'Your backup is encrypted. After restoring, unlock it with your master password '
-                'or the recovery key from your printed kit.',
-                style: TextStyle(
-                  color: tf.inkSecondary,
-                  fontSize: 15.5,
-                  height: 1.48,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                child: Text(
+                  'Your backup is encrypted. After restoring, unlock it with '
+                  'your master password or the recovery key from your '
+                  'printed kit.',
+                  style: context.type.bodySecondary,
                 ),
               ),
-              const SizedBox(height: 28),
-              BusyButton(
-                label: 'From Google Drive',
-                icon: CupertinoIcons.cloud_download,
-                onPressed: () => _fromDrive(context),
+              TfSection(
+                header: 'Restore from',
+                children: apple ? [file, drive] : [drive, file],
               ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => _fromFile(context),
-                icon: const Icon(CupertinoIcons.folder_open, size: 19),
-                label: const Text('From a backup file'),
-              ),
-              const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: tf.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: tf.hairline),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    IconBadge(
-                      icon: CupertinoIcons.person_2_fill,
-                      backgroundColor: tf.accentSoft,
-                      iconColor: tf.accent,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Lost your phone but your partner still has theirs? You can also set this phone up '
-                        'fresh with "Join my family\'s vault" and pair again.',
-                        style: TextStyle(
-                          color: tf.inkSecondary,
-                          fontSize: 13.5,
-                          height: 1.45,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              TfSection(
+                header: 'Lost your phone?',
+                footer:
+                    'If your partner still has their phone, set this one up '
+                    'with "Join my family\'s vault" and pair again. You get '
+                    'everything back without a backup.',
+                children: const [],
               ),
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 }

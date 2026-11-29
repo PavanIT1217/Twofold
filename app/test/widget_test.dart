@@ -71,6 +71,8 @@ void main() {
     await tester.pumpWidget(TwofoldApp(controller: controller));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Create a family vault'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Create a family vault'));
     await tester.pumpAndSettle();
 
@@ -106,7 +108,7 @@ void main() {
         .popUntil((r) => r.isFirst);
     await tester.pumpAndSettle();
 
-    expect(find.text('Your recovery kit'), findsOneWidget);
+    expect(find.text('Your recovery kit'), findsWidgets);
     final saveButton = find.widgetWithText(
       FilledButton,
       'I\'ve saved my recovery kit',
@@ -114,6 +116,11 @@ void main() {
     expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
 
     final lastGroup = controller.pendingRecoveryKey!.split('-').last;
+    await tester.scrollUntilVisible(
+      find.widgetWithText(TextField, 'Type the last group of your key'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.enterText(
       find.widgetWithText(TextField, 'Type the last group of your key'),
       lastGroup,
@@ -126,7 +133,7 @@ void main() {
     await tester.tap(saveButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Our Family'), findsOneWidget);
+    expect(find.text('Our Family'), findsWidgets);
     expect(find.text('Your vault is empty'), findsOneWidget);
   });
 
@@ -277,7 +284,7 @@ void main() {
         tester,
         until: () => controller.stage == AppStage.open,
       );
-      expect(find.text('Family Vault'), findsOneWidget);
+      expect(find.text('Family Vault'), findsWidgets);
 
       // Family tab exposes manual Wi-Fi sync fallback.
       await tester.tap(find.text('Family'));
